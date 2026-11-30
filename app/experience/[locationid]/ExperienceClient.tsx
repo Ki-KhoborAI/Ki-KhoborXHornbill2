@@ -25,7 +25,7 @@ type ExperienceClientProps = {
 };
 
 /**
- * Single reusable Morung experience template for all 18 locations.
+ * Single reusable Morung experience template for all Morung locations.
  * Content and imagery come from `data/locations`; layout stays identical.
  */
 export default function ExperienceClient({
