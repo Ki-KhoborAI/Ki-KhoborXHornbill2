@@ -139,14 +139,20 @@ export const locations: Record<string, Location> = {
     image: "/images/morungs/chang.webp",
   },
   // Additive entry — no verified Kisama Morung narrative in the dataset yet.
-  // image: null uses the same monochrome placeholder as other pending Morungs.
-  garo: createMorung("garo", "Garo"),
+  garo: {
+    ...createMorung("garo", "Garo"),
+    image: "/images/morungs/garo.webp",
+  },
+  // Uncollected photo — keep monochrome placeholder.
   khiamniungan: createMorung("khiamniungan", "Khiamniungan"),
   konyak: {
     ...createMorung("konyak", "Konyak"),
     image: "/images/morungs/konyak.webp",
   },
-  kuki: createMorung("kuki", "Kuki"),
+  kuki: {
+    ...createMorung("kuki", "Kuki"),
+    image: "/images/morungs/kuki.webp",
+  },
   kachari: {
     ...createMorung("kachari", "Kachari"),
     image: "/images/morungs/kachari.webp",
@@ -163,7 +169,10 @@ export const locations: Record<string, Location> = {
     ...createMorung("pochury", "Pochury"),
     image: "/images/morungs/pochury.webp",
   },
-  rengma: createMorung("rengma", "Rengma"),
+  rengma: {
+    ...createMorung("rengma", "Rengma"),
+    image: "/images/morungs/rengma.webp",
+  },
   sangtam: {
     ...createMorung("sangtam", "Sangtam"),
     image: "/images/morungs/sangtam.webp",
@@ -172,12 +181,18 @@ export const locations: Record<string, Location> = {
     ...createMorung("sumi", "Sumi"),
     image: "/images/morungs/sumi.webp",
   },
-  tikhir: createMorung("tikhir", "Tikhir"),
+  tikhir: {
+    ...createMorung("tikhir", "Tikhir"),
+    image: "/images/morungs/tikhir.webp",
+  },
   yimkhiung: {
     ...createMorung("yimkhiung", "Yimkhiung"),
     image: "/images/morungs/yimkhiung.webp",
   },
-  zeliang: createMorung("zeliang", "Zeliang"),
+  zeliang: {
+    ...createMorung("zeliang", "Zeliang"),
+    image: "/images/morungs/zeliang.webp",
+  },
   /**
    * Additive Morung. Unique slug `international` — does not alter any
    * existing QR destination. Content and photography to be supplied later.
