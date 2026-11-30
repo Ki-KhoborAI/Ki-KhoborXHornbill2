@@ -1,18 +1,36 @@
 import { publishedContentFilter } from "../admin/content/publication";
 import { getDatabase } from "../db";
 import {
+  HORNBILL_HANDBOOK_COLLECTION,
+  parseHandbookDayFromQuery,
+  type HandbookOverviewDoc,
+  type HandbookScheduleEventDoc,
+} from "../festivalHandbook";
+import {
   detectTribeSubCategory,
+  findMatchingArtist,
   findMatchingStall,
+  formatArtistDetailResponse,
   formatArtistLineupResponse,
+  formatHandbookScheduleResponse,
+  formatMultiTribeResponse,
   formatStallDetailResponse,
   formatStallListResponse,
+  formatTribeComparisonDeclinedResponse,
+  formatVenueBookingResponse,
   formatTribeAggregateResponse,
   formatTribeResponse,
   type ArtistLineupDoc,
   type StallCatalogDoc,
 } from "../responseBuilder";
 import { festivalDateContextScoreAdjustment } from "../knowledgeQuality";
-import type { IntentClass, RetrievalOutcome, RetrievedRecord } from "../types";
+import { detectAllTribeSlugs } from "../tribesData";
+import type {
+  IntentClass,
+  RetrievalOutcome,
+  RetrievedRecord,
+  TribeLike,
+} from "../types";
 import { evaluateRetrievalRelevance } from "./relevanceEvaluator";
 
 /** New festival catalogue collections (not on the tribes/knowledge publish workflow yet). */
@@ -46,6 +64,8 @@ export interface RetrieveParams {
   query: string;
   intent: IntentClass;
   tribeSlug: string | null;
+  /** All tribe slugs named in the question (order of appearance). */
+  tribeSlugs?: string[];
   activeLocationId?: string | null;
   activeTribe?: string | null;
 }
@@ -64,12 +84,38 @@ type AtlasKnowledgeDoc = {
 export async function retrieveFromAtlas(params: RetrieveParams): Promise<RetrievalOutcome> {
   const { query, intent, tribeSlug, activeLocationId, activeTribe } = params;
   const qLower = query.toLowerCase().trim();
+  const tribeSlugs =
+    params.tribeSlugs && params.tribeSlugs.length > 0
+      ? params.tribeSlugs
+      : detectAllTribeSlugs(query);
 
   const db = await getDatabase();
   const tribesCol = db.collection("tribes");
   const kiCol = db.collection("knowledge_items");
   const stallsCol = db.collection(STALLS_COLLECTION);
   const artistCol = db.collection(ARTIST_LINEUP_COLLECTION);
+  const handbookCol = db.collection(HORNBILL_HANDBOOK_COLLECTION);
+
+  // 0. Tribe ranking / comparison — never declare a winner; show equal facts.
+  if (intent === "OUT_OF_SCOPE_TRIBE_COMPARISON") {
+    const slugs = tribeSlugs.length > 0 ? tribeSlugs : [];
+    if (slugs.length === 0) {
+      return {
+        kind: "structured_response",
+        response: formatTribeComparisonDeclinedResponse([], "controlled"),
+      };
+    }
+    const tribes = (await tribesCol
+      .find({ slug: { $in: slugs }, ...publishedContentFilter })
+      .toArray()) as TribeLike[];
+    const ordered = slugs
+      .map((slug) => tribes.find((t) => t.slug === slug))
+      .filter((t): t is TribeLike => Boolean(t));
+    return {
+      kind: "structured_response",
+      response: formatTribeComparisonDeclinedResponse(ordered, "atlas"),
+    };
+  }
 
   // 0a. Food stalls catalogue (`stalls_information`)
   if (intent === "FACTUAL_STALLS") {
@@ -94,8 +140,44 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
   if (intent === "FACTUAL_ARTIST_LINEUP") {
     const artists = (await artistCol
       .find(CATALOG_VISIBLE_FILTER)
-      .sort({ artistName: 1, name: 1, title: 1 })
+      .sort({ dayNumber: 1, artistName: 1, name: 1, title: 1 })
       .toArray()) as ArtistLineupDoc[];
+    const matched = findMatchingArtist(artists, qLower);
+    const askingSchedule =
+      /line\s*-?\s*up|all\s+artists|who\s+is\s+performing|performers?/i.test(
+        qLower
+      ) && !/tree\s*cabin|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin/i.test(qLower);
+
+    if (matched?.recordType === "venue_booking" && !askingSchedule) {
+      return {
+        kind: "structured_response",
+        response: formatVenueBookingResponse(matched, "atlas"),
+      };
+    }
+    if (
+      matched &&
+      matched.recordType !== "venue_booking" &&
+      (matched.bio ||
+        matched.profile ||
+        matched.recordType === "artist_profile" ||
+        /who\s+is|tell\s+me\s+about|details?\s+about|profile|bio/i.test(qLower))
+    ) {
+      return {
+        kind: "structured_response",
+        response: formatArtistDetailResponse(matched, "atlas"),
+      };
+    }
+    if (
+      matched &&
+      matched.recordType !== "venue_booking" &&
+      matched.artistName &&
+      !askingSchedule
+    ) {
+      return {
+        kind: "structured_response",
+        response: formatArtistDetailResponse(matched, "atlas"),
+      };
+    }
     return {
       kind: "structured_response",
       response: formatArtistLineupResponse(artists, "atlas"),
@@ -116,16 +198,103 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
     return { kind: "no_match" };
   }
 
-  // 2. Specific Tribe Request — published documents only
-  if (intent === "FACTUAL_TRIBE" && tribeSlug) {
-    const tribe = await tribesCol.findOne({
-      slug: tribeSlug,
-      ...publishedContentFilter,
-    });
-    if (tribe) {
-      const subCat = detectTribeSubCategory(query);
-      const response = formatTribeResponse(tribe, subCat, "atlas");
-      return { kind: "structured_response", response };
+  // 2. Specific / multi tribe request — published documents only
+  if (intent === "FACTUAL_TRIBE") {
+    const slugs =
+      tribeSlugs.length > 0
+        ? tribeSlugs
+        : tribeSlug
+          ? [tribeSlug]
+          : [];
+    if (slugs.length > 1) {
+      const tribes = (await tribesCol
+        .find({ slug: { $in: slugs }, ...publishedContentFilter })
+        .toArray()) as TribeLike[];
+      const ordered = slugs
+        .map((slug) => tribes.find((t) => t.slug === slug))
+        .filter((t): t is TribeLike => Boolean(t));
+      if (ordered.length > 0) {
+        return {
+          kind: "structured_response",
+          response: formatMultiTribeResponse(ordered, "atlas"),
+        };
+      }
+    } else if (slugs.length === 1) {
+      const tribe = await tribesCol.findOne({
+        slug: slugs[0],
+        ...publishedContentFilter,
+      });
+      if (tribe) {
+        const subCat = detectTribeSubCategory(query);
+        const response = formatTribeResponse(tribe, subCat, "atlas");
+        return { kind: "structured_response", response };
+      }
+    }
+  }
+
+  // 2b. Hornbill Handbook 2026 — day schedule, competitions, Cultural Connect
+  if (intent === "FACTUAL_SCHEDULE" || intent === "FACTUAL_DATES") {
+    const day = parseHandbookDayFromQuery(query);
+    const wantsCultural =
+      /cultural\s+connect|cultural\s+troupe|cultural\s+programme/i.test(qLower);
+    const wantsMithun = /mithun|porba/i.test(qLower);
+
+    const overview = wantsCultural
+      ? ((await handbookCol.findOne({
+          recordType: "cultural_programme_overview",
+          status: { $ne: "archived" },
+        })) as HandbookOverviewDoc | null)
+      : null;
+    const promo = wantsMithun
+      ? ((await handbookCol.findOne({
+          recordType: "special_event_promo",
+          status: { $ne: "archived" },
+        })) as HandbookOverviewDoc | null)
+      : null;
+
+    const eventFilter: Record<string, unknown> = {
+      recordType: "festival_schedule_event",
+      status: { $ne: "archived" },
+    };
+    if (day) eventFilter.day = day;
+
+    const events = (await handbookCol
+      .find(eventFilter)
+      .sort({ day: 1, start: 1 })
+      .limit(day ? 80 : 40)
+      .toArray()) as HandbookScheduleEventDoc[];
+
+    // For bare "when is the festival" with no day, still answer dates from handbook.
+    if (
+      intent === "FACTUAL_DATES" &&
+      !day &&
+      !wantsCultural &&
+      !wantsMithun &&
+      !/schedule|programme|program|competition|what'?s\s+on/i.test(qLower)
+    ) {
+      return {
+        kind: "structured_response",
+        response: formatHandbookScheduleResponse({
+          query,
+          day: null,
+          events: [],
+          overview: null,
+          promo: null,
+        }),
+      };
+    }
+
+    if (events.length > 0 || overview || promo) {
+      return {
+        kind: "structured_response",
+        response: formatHandbookScheduleResponse({
+          query,
+          day,
+          events,
+          overview,
+          promo,
+        }),
+      };
     }
   }
 

@@ -1,9 +1,14 @@
+import type { FestivalScheduleDay } from "../../data/festivalSchedule";
 import FestivalBackground from "./FestivalBackground";
 import FestivalSchedule from "./FestivalSchedule";
 import HomeAskBar from "./HomeAskBar";
 import Link from "next/link";
 
-export default function HomeExperience() {
+type HomeExperienceProps = {
+  schedule?: FestivalScheduleDay[];
+};
+
+export default function HomeExperience({ schedule }: HomeExperienceProps) {
   return (
     <main
       className="flex flex-col overflow-hidden bg-[#0b0b0b] text-white"
@@ -33,7 +38,7 @@ export default function HomeExperience() {
             <HomeAskBar />
           </div>
 
-          <FestivalSchedule />
+          <FestivalSchedule initialSchedule={schedule} />
         </div>
       </div>
     </main>

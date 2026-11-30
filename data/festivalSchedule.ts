@@ -17,7 +17,8 @@ export type FestivalScheduleEvent = {
   id: string;
   name: string;
   start: string;
-  end: string;
+  /** Null/omitted when the programme sheet does not state an end time. */
+  end?: string | null;
   venue: string;
   description?: string;
 };

@@ -11,6 +11,8 @@ import {
 } from "../../../lib/gemini";
 import { retrieveContext, type SourceRef } from "../../../lib/ragRetrieval";
 import { enforceAiRateLimit } from "../../../lib/rateLimit";
+import { formatTribeComparisonDeclinedResponse } from "../../../lib/responseBuilder";
+import { detectAllTribeSlugs, isTribeComparisonQuery } from "../../../lib/tribesData";
 
 interface CacheEntry {
   answer: string;
@@ -93,6 +95,21 @@ export async function POST(req: Request) {
       });
     }
 
+    // 4a. Never rank tribes — return equal-respect response without Gemini synthesis.
+    if (isTribeComparisonQuery(trimmedQuestion)) {
+      const declined = formatTribeComparisonDeclinedResponse([], "controlled");
+      const mentioned = detectAllTribeSlugs(trimmedQuestion);
+      const answer =
+        declined.answer +
+        (mentioned.length
+          ? `\n\nYou mentioned: ${mentioned.join(", ")}. Ask about each tribe by name for verified cultural facts — Ki-Khobor will not rank them.`
+          : "");
+      return NextResponse.json({
+        answer,
+        sources: [] as SourceRef[],
+      });
+    }
+
     // 4. Retrieve Grounding Context from MongoDB Atlas
     const { context, sources } = await retrieveContext(trimmedQuestion);
 
@@ -106,6 +123,8 @@ Instructions:
 3. If the user is asking for specific festival or tribal information that is NOT covered in the context, say clearly: "I don't have that specific information in the Ki-Khobor knowledge base."
 4. If a field in the context is listed as "Not available in current knowledge base", state that clearly rather than inventing details.
 5. If the user asks a simple greeting or general introductory question, respond warmly and let them know you can help with Nagaland tribes, Hornbill festival overview, Kisama heritage, morungs, and cultural traditions.
+6. Never rank or declare any tribe better/worse than another. Treat all tribes with equal respect.
+7. Prefer Hornbill Festival Handbook 2026 facts for schedules and competitions when present in context.
 
 KNOWLEDGE BASE CONTEXT:
 ${context.trim().length > 0 ? context : "No direct matches found in knowledge base."}

@@ -195,6 +195,39 @@ describe("Orchestration Layer - Intent Classification", () => {
     );
   });
 
+  it("refuses tribe ranking / comparison queries", () => {
+    assert.equal(
+      classifyIntentDeterministically(
+        "Which tribe is better angami or lotha?",
+        "angami"
+      ),
+      "OUT_OF_SCOPE_TRIBE_COMPARISON"
+    );
+    assert.equal(
+      classifyIntentDeterministically("Angami vs Lotha who is better?", null),
+      "OUT_OF_SCOPE_TRIBE_COMPARISON"
+    );
+    assert.equal(
+      classifyIntentDeterministically("Which tribe is the best?", null),
+      "OUT_OF_SCOPE_TRIBE_COMPARISON"
+    );
+  });
+
+  it("classifies handbook schedule queries as FACTUAL_SCHEDULE", () => {
+    assert.equal(
+      classifyIntentDeterministically("What's on Day 1 of Hornbill?", null),
+      "FACTUAL_SCHEDULE"
+    );
+    assert.equal(
+      classifyIntentDeterministically("Day 5 competitions at Kisama", null),
+      "FACTUAL_SCHEDULE"
+    );
+    assert.equal(
+      classifyIntentDeterministically("Tell me about Cultural Connect", null),
+      "FACTUAL_SCHEDULE"
+    );
+  });
+
   it("classifies location and date queries correctly", () => {
     assert.equal(
       classifyIntentDeterministically("Where is the Hornbill Festival held?", null),

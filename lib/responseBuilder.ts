@@ -126,6 +126,98 @@ export function buildPoliticalResponse(): AssistantResponse {
   };
 }
 
+/**
+ * Refuse tribe ranking while still offering equal, factual profiles when tribes are named.
+ */
+export function formatTribeComparisonDeclinedResponse(
+  tribes: TribeLike[],
+  sourceProvider: "atlas" | "local" | "controlled" = "atlas"
+): AssistantResponse {
+  const preface =
+    "Ki-Khobor does not compare or rank tribes. Every Official Naga tribe and Recognised Non-Naga indigenous community is respected equally — there is no “better” tribe.\n\n" +
+    "Here are verified facts about the communities you mentioned, presented side by side without ranking:";
+
+  if (!tribes.length) {
+    return {
+      title: "Equal Respect for All Tribes",
+      category: "Culture & Tribes",
+      answer:
+        "Ki-Khobor does not compare or rank tribes. Every Official Naga tribe and Recognised Non-Naga indigenous community is respected equally — there is no “better” tribe.\n\n" +
+        "Ask about any tribe by name (for example, “Tell me about the Angami tribe” or “Tell me about the Lotha tribe”) and I’ll share verified cultural facts from our knowledge base.",
+      source: null,
+      relatedItems: [
+        {
+          id: "what-the-hornbill-festival-is",
+          title: "What the Hornbill Festival is",
+          category: "festival_overview",
+        },
+      ],
+      dataSourceUsed: "controlled",
+    };
+  }
+
+  const sections = tribes.map((tribe) => {
+    const profile = formatTribeResponse(tribe, "overview", sourceProvider === "controlled" ? "atlas" : sourceProvider);
+    return `### ${profile.title}\n${profile.answer}`;
+  });
+
+  const names = tribes
+    .map((t) => usableTribeField(t.name, t.attributes, "tribeName") || t.slug || "Tribe")
+    .filter(Boolean);
+
+  return {
+    title:
+      names.length >= 2
+        ? `${names.join(" & ")} — Equal Profiles`
+        : "Equal Respect for All Tribes",
+    category: "Culture & Tribes",
+    answer: `${preface}\n\n${sections.join("\n\n")}`,
+    source: "Hornbill Festival Official Handbook / verified tribe records",
+    relatedItems: tribes.slice(0, 4).map((t) => ({
+      id: `tribe-${t.slug || t.id}`,
+      title: `${usableTribeField(t.name, t.attributes, "tribeName") || "Tribe"} Tribe`,
+      category: "tribe_profile",
+    })),
+    dataSourceUsed: sourceProvider === "controlled" ? "controlled" : sourceProvider,
+  };
+}
+
+/** Factual profiles for multiple named tribes (no ranking language). */
+export function formatMultiTribeResponse(
+  tribes: TribeLike[],
+  sourceProvider: "atlas" | "local" = "atlas"
+): AssistantResponse {
+  if (tribes.length === 0) {
+    return buildMissingInfoResponse("tribe");
+  }
+  if (tribes.length === 1) {
+    return formatTribeResponse(tribes[0], "overview", sourceProvider);
+  }
+
+  const sections = tribes.map((tribe) => {
+    const profile = formatTribeResponse(tribe, "overview", sourceProvider);
+    return `### ${profile.title}\n${profile.answer}`;
+  });
+  const names = tribes.map(
+    (t) => usableTribeField(t.name, t.attributes, "tribeName") || "Tribe"
+  );
+
+  return {
+    title: `${names.join(" & ")} Tribes`,
+    category: "Culture & Tribes",
+    answer:
+      "Here are verified profiles for each community you asked about. Ki-Khobor presents tribes with equal respect and does not rank them.\n\n" +
+      sections.join("\n\n"),
+    source: "Hornbill Festival Official Handbook / verified tribe records",
+    relatedItems: tribes.slice(0, 4).map((t) => ({
+      id: `tribe-${t.slug || t.id}`,
+      title: `${usableTribeField(t.name, t.attributes, "tribeName") || "Tribe"} Tribe`,
+      category: "tribe_profile",
+    })),
+    dataSourceUsed: sourceProvider,
+  };
+}
+
 export function buildPackingUnavailableResponse(): AssistantResponse {
   return {
     title: "Information Not Available",
@@ -162,8 +254,8 @@ export function buildFestivalActivitiesResponse(): AssistantResponse {
       "• **Craft & Handloom Sales**: Browse and buy traditional Naga shawls, cane-bamboo crafts, and handloom textiles.\n" +
       "• **Morung Visits**: Explore tribal morungs (traditional dormitories) at Kisama, each showcasing tribal architecture and artefacts.\n" +
       "• **Adventure Activities**: Trekking in Dzukou Valley, village walks in Khonoma, offroading, and heritage walks are available nearby.\n\n" +
-      "Note: The detailed 2026 event programme and daily schedule will be published closer to the festival dates. Check the official Hornbill Festival website for updates.",
-    source: "Hornbill Festival 2025 Final Handbook, p. PDF idx 3-4",
+      "Ask about a specific day (for example, “What’s on Day 1?”) for the verified Hornbill Festival 2026 handbook schedule.",
+    source: "Hornbill Festival Handbook 2026",
     relatedItems: [
       { id: "kisama-heritage-venue-kisama-naga-heritage-village", title: "Kisama - Naga Heritage Village", category: "kisama_heritage" },
       { id: "adventure-trekking-trekking-dzukou-valley-trek", title: "Dzukou Valley Trek", category: "adventure_trekking" },
@@ -397,14 +489,58 @@ export type ArtistLineupDoc = {
   name?: string;
   artistName?: string;
   title?: string;
+  artists?: string[];
   day?: string;
+  dayNumber?: number;
   date?: string;
+  dateAsOnPoster?: string;
+  time?: string;
   stage?: string;
   venue?: string;
+  brand?: string;
+  event?: string;
   genre?: string;
+  genres?: string[];
   bio?: string;
   description?: string;
   notes?: string;
+  recordType?:
+    | "performance"
+    | "artist_profile"
+    | "overview"
+    | "venue_booking"
+    | string;
+  includeInLineupSchedule?: boolean;
+  booking?: {
+    status?: string;
+    priceInr?: number;
+    timing?: string;
+    capacityPax?: number;
+    features?: string[];
+  };
+  contact?: {
+    phone?: string;
+    phoneAsOnPoster?: string;
+    notes?: string;
+  };
+  basedIn?: string;
+  roles?: string[];
+  affiliations?: string[];
+  selectedPerformances?: string[];
+  pressContact?: {
+    instagram?: string;
+    email?: string;
+    phone?: string;
+    facebook?: string;
+    bookingNotes?: string;
+  };
+  source?: string;
+  realName?: string;
+  profile?: {
+    summary?: string;
+    beyondTheBooth?: string;
+    style?: string;
+  };
 };
 
 function stallDisplayName(stall: StallCatalogDoc): string {
@@ -592,6 +728,203 @@ function artistDisplayName(artist: ArtistLineupDoc): string {
   ).trim();
 }
 
+function artistSearchNames(artist: ArtistLineupDoc): string[] {
+  const names = new Set<string>();
+  for (const value of [
+    artist.artistName,
+    artist.name,
+    ...(artist.artists || []),
+  ]) {
+    if (typeof value === "string" && value.trim()) {
+      names.add(value.trim().toLowerCase());
+    }
+  }
+  return [...names];
+}
+
+export function findMatchingArtist(
+  artists: ArtistLineupDoc[],
+  query: string
+): ArtistLineupDoc | null {
+  const q = query.toLowerCase();
+  // Common misspelling from visitors
+  const normalizedQ = q
+    .replace(/\bdeetdot\b/g, "deedot")
+    .replace(/\bdee\s+dot\b/g, "deedot")
+    .replace(/\bdj\s+quills\b/g, "quills");
+
+  const scored = artists
+    .map((artist) => {
+      const display = artistDisplayName(artist).toLowerCase();
+      const slug = (artist.slug || "").toLowerCase();
+      const names = artistSearchNames(artist);
+      let score = 0;
+
+      if (display && normalizedQ.includes(display)) score += 100;
+      for (const name of names) {
+        if (name.length >= 3 && normalizedQ.includes(name)) score += 90;
+        // Match individual tokens for collab billings / multi-word names
+        for (const part of name.split(/[\sx&+/]+/).filter((p) => p.length > 2)) {
+          if (normalizedQ.includes(part)) score += 40;
+        }
+      }
+      if (slug && normalizedQ.includes(slug.replace(/-/g, " "))) score += 70;
+      if (artist.recordType === "artist_profile" && score > 0) score += 50;
+      if (artist.bio || artist.profile?.summary) score += 10;
+      return { artist, score };
+    })
+    .filter((row) => row.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  return scored[0]?.artist ?? null;
+}
+
+export function formatArtistDetailResponse(
+  artist: ArtistLineupDoc,
+  sourceProvider: "atlas" | "local" = "atlas"
+): AssistantResponse {
+  const name = artistDisplayName(artist);
+  const parts: string[] = [`**${name}**`];
+
+  if (artist.realName) parts.push(`Real name: ${artist.realName}`);
+  if (artist.roles?.length) parts.push(`Role: ${artist.roles.join(", ")}`);
+  if (artist.basedIn) parts.push(`Based in: ${artist.basedIn}`);
+  if (artist.profile?.summary || artist.bio) {
+    parts.push(artist.profile?.summary || artist.bio || "");
+  }
+  if (artist.profile?.style || artist.genre || artist.genres?.length) {
+    parts.push(
+      `Style: ${
+        artist.profile?.style ||
+        artist.genre ||
+        (artist.genres || []).join(", ")
+      }`
+    );
+  }
+  if (artist.profile?.beyondTheBooth) {
+    parts.push(`Beyond the booth: ${artist.profile.beyondTheBooth}`);
+  }
+  if (artist.affiliations?.length) {
+    parts.push(`Affiliations: ${artist.affiliations.join("; ")}`);
+  }
+  if (artist.selectedPerformances?.length) {
+    parts.push(
+      `Selected appearances:\n${artist.selectedPerformances
+        .map((item) => `• ${item}`)
+        .join("\n")}`
+    );
+  }
+  if (artist.date || artist.dateAsOnPoster || artist.dayNumber) {
+    parts.push(
+      `Hornbill / imagi.NATION performance: ${
+        artist.dateAsOnPoster || artist.date || `Day ${artist.dayNumber}`
+      }${artist.time ? ` · ${artist.time}` : ""}`
+    );
+  }
+  if (artist.stage || artist.venue) {
+    parts.push(
+      `Stage / Venue: ${[artist.stage, artist.venue].filter(Boolean).join(" · ")}`
+    );
+  }
+  if (artist.brand || artist.event) {
+    parts.push(
+      `Event: ${[artist.brand, artist.event].filter(Boolean).join(" · ")}`
+    );
+  }
+  if (artist.pressContact?.instagram) {
+    parts.push(`Instagram: ${artist.pressContact.instagram}`);
+  }
+  if (artist.pressContact?.email) {
+    parts.push(`Email: ${artist.pressContact.email}`);
+  }
+  if (artist.pressContact?.bookingNotes) {
+    parts.push(artist.pressContact.bookingNotes);
+  }
+  if (artist.notes) parts.push(artist.notes);
+
+  return {
+    title: name,
+    category: "Artist Lineup",
+    answer: parts.filter(Boolean).join("\n\n"),
+    source:
+      artist.source ||
+      "Artist Electronic Press Kit / imagi.NATION EDM Stage",
+    relatedItems: [
+      {
+        id: `artist-${artist.slug || name}`,
+        title: name,
+        category: "artist_lineup",
+      },
+    ],
+    dataSourceUsed: sourceProvider,
+  };
+}
+
+export function formatVenueBookingResponse(
+  booking: ArtistLineupDoc,
+  sourceProvider: "atlas" | "local" = "atlas"
+): AssistantResponse {
+  const name = artistDisplayName(booking);
+  const parts: string[] = [`**${name}**`];
+
+  if (booking.profile?.summary || booking.bio) {
+    parts.push(booking.profile?.summary || booking.bio || "");
+  }
+  if (booking.booking?.status) {
+    parts.push(`Bookings: ${booking.booking.status}`);
+  }
+  if (booking.booking?.priceInr != null) {
+    parts.push(`Cost: ₹${booking.booking.priceInr}`);
+  }
+  if (booking.booking?.timing) {
+    parts.push(`Timing: ${booking.booking.timing}`);
+  }
+  if (booking.booking?.capacityPax != null) {
+    parts.push(`Capacity: ${booking.booking.capacityPax} PAX`);
+  }
+  if (booking.booking?.features?.length) {
+    parts.push(`Features: ${booking.booking.features.join("; ")}`);
+  }
+  if (booking.dateAsOnPoster || booking.date) {
+    parts.push(
+      `Dates: ${booking.dateAsOnPoster || booking.date}${
+        booking.time ? ` · ${booking.time}` : ""
+      }`
+    );
+  }
+  if (booking.venue || booking.stage) {
+    parts.push(
+      `Venue: ${[booking.venue, booking.stage].filter(Boolean).join(" · ")}`
+    );
+  }
+  if (booking.brand || booking.event) {
+    parts.push(
+      `Event: ${[booking.brand, booking.event].filter(Boolean).join(" · ")}`
+    );
+  }
+  if (booking.contact?.phone) {
+    parts.push(`Contact: ${booking.contact.phone}`);
+  }
+  if (booking.notes) parts.push(booking.notes);
+
+  return {
+    title: name,
+    category: "imagi.land",
+    answer: parts.filter(Boolean).join("\n\n"),
+    source:
+      booking.source ||
+      "imagi.land / Hornbill Music Festival 2026 EDM Stage",
+    relatedItems: [
+      {
+        id: `artist-${booking.slug || name}`,
+        title: name,
+        category: "artist_lineup",
+      },
+    ],
+    dataSourceUsed: sourceProvider,
+  };
+}
+
 export function formatArtistLineupResponse(
   artists: ArtistLineupDoc[],
   sourceProvider: "atlas" | "local" = "atlas"
@@ -608,12 +941,38 @@ export function formatArtistLineupResponse(
     };
   }
 
-  const sorted = [...artists].sort((a, b) =>
-    artistDisplayName(a).localeCompare(artistDisplayName(b))
+  // Prefer day performances for the schedule list.
+  // Exclude overview, artist profiles, and venue bookings (e.g. Tree Cabin).
+  const listables = artists.filter(
+    (a) =>
+      a.includeInLineupSchedule !== false &&
+      a.recordType !== "overview" &&
+      a.recordType !== "artist_profile" &&
+      a.recordType !== "venue_booking" &&
+      a.dayNumber != null
   );
+  const pool = listables.length > 0 ? listables : artists.filter(
+    (a) =>
+      a.includeInLineupSchedule !== false &&
+      a.recordType !== "venue_booking" &&
+      a.recordType !== "artist_profile"
+  );
+
+  const sorted = [...pool].sort((a, b) => {
+    const dayA = a.dayNumber ?? 999;
+    const dayB = b.dayNumber ?? 999;
+    if (dayA !== dayB) return dayA - dayB;
+    return artistDisplayName(a).localeCompare(artistDisplayName(b));
+  });
   const lines = sorted.map((artist, idx) => {
     const bits = [artistDisplayName(artist)];
-    if (artist.day || artist.date) bits.push([artist.day, artist.date].filter(Boolean).join(" · "));
+    if (artist.dateAsOnPoster || artist.day || artist.date) {
+      bits.push(
+        artist.dateAsOnPoster ||
+          [artist.day, artist.date].filter(Boolean).join(" · ")
+      );
+    }
+    if (artist.time) bits.push(artist.time);
     if (artist.stage || artist.venue) bits.push(artist.stage || artist.venue || "");
     if (artist.genre) bits.push(artist.genre);
     return `${idx + 1}. ${bits.filter(Boolean).join(" — ")}`;
@@ -622,7 +981,9 @@ export function formatArtistLineupResponse(
   return {
     title: "Artist Lineup — Hornbill Festival 2026",
     category: "Artist Lineup",
-    answer: `Here is the artist lineup currently in the Ki-Khobor catalogue (${sorted.length}):\n\n${lines.join("\n")}`,
+    answer:
+      `Here is the artist lineup currently in the Ki-Khobor catalogue (${sorted.length}):\n\n${lines.join("\n")}\n\n` +
+      `Ask about a specific artist by name for a fuller profile.`,
     source: "Ki-Khobor artist lineup catalogue",
     relatedItems: sorted.slice(0, 4).map((artist) => ({
       id: `artist-${artist.slug || artistDisplayName(artist)}`,
@@ -674,6 +1035,148 @@ export function formatTribeAggregateResponse(
   };
 }
 
+/** Handbook 2026 schedule / competition / Cultural Connect answer. */
+export function formatHandbookScheduleResponse(params: {
+  query: string;
+  day: number | null;
+  events: Array<{
+    name?: string;
+    venue?: string;
+    start?: string | null;
+    end?: string | null;
+    timeAsOnSheet?: string | null;
+    onwards?: boolean;
+    dateLabel?: string;
+    eventCategory?: string;
+  }>;
+  overview?: {
+    title?: string;
+    name?: string;
+    phases?: Array<{ name?: string; dates?: string; troupes?: string[] }>;
+    notes?: string[];
+    activities?: string[];
+    venue?: string;
+    timeAsOnSheet?: string | null;
+  } | null;
+  promo?: {
+    name?: string;
+    title?: string;
+    venue?: string;
+    dates?: string[];
+    timeAsOnSheet?: string | null;
+    activities?: string[];
+  } | null;
+}): AssistantResponse {
+  const { query, day, events, overview, promo } = params;
+  const qLower = query.toLowerCase();
+  const wantsCompetitions =
+    /competition|championship|wrestling|angling|pickleball|darts|e-?sports|war\s+cry|tug\s+of\s+war|chef|badminton/i.test(
+      qLower
+    );
+  const wantsCultural =
+    /cultural\s+connect|cultural\s+troupe|cultural\s+programme/i.test(qLower);
+  const wantsMithun = /mithun|porba/i.test(qLower);
+
+  if (wantsCultural && overview) {
+    const phaseLines = (overview.phases || []).map((phase) => {
+      const troupes = (phase.troupes || []).join(", ");
+      return `• ${phase.name || "Phase"} (${phase.dates || "dates TBA"}): ${troupes}`;
+    });
+    const notes = (overview.notes || []).map((n) => `• ${n}`).join("\n");
+    return {
+      title: overview.title || "Cultural Connect",
+      category: "Festival Schedule",
+      answer:
+        `${overview.title || "Cultural Connect — Tribal Cultural Extravaganza"}\n` +
+        `Venue: ${overview.venue || "Unity Plaza, Naga Heritage Village, Kisama"}\n\n` +
+        `${phaseLines.join("\n")}` +
+        (notes ? `\n\nNotes:\n${notes}` : ""),
+      source: "Hornbill Festival Handbook 2026",
+      relatedItems: [],
+      dataSourceUsed: "atlas",
+    };
+  }
+
+  if (wantsMithun && promo) {
+    const acts = (promo.activities || []).map((a) => `• ${a}`).join("\n");
+    return {
+      title: promo.name || promo.title || "Nagami Mithun Fest",
+      category: "Festival Schedule",
+      answer:
+        `${promo.name || promo.title}\n` +
+        `Venue: ${promo.venue || "Porba Village"}\n` +
+        `Timing: ${promo.timeAsOnSheet || "10:00 AM onwards"}\n` +
+        `Dates: ${(promo.dates || []).join(", ") || "4–5 December 2026"}\n\n` +
+        (acts ? `Activities:\n${acts}` : ""),
+      source: "Hornbill Festival Handbook 2026",
+      relatedItems: [],
+      dataSourceUsed: "atlas",
+    };
+  }
+
+  const filtered = wantsCompetitions
+    ? events.filter((e) =>
+        /competition|championship|wrestling|angling|pickleball|darts|e-?sports|war\s+cry|tug\s+of\s+war|chef|badminton|martyrs|apukhu|fire\s+making|standing\s+board|dog\s+show|football|ifl/i.test(
+          `${e.name || ""} ${e.eventCategory || ""}`
+        )
+      )
+    : events;
+
+  const list = filtered.length > 0 ? filtered : events;
+  if (list.length === 0) {
+    return {
+      title: "Hornbill Festival 2026 Dates",
+      category: "Festival Schedule",
+      answer:
+        "According to the Hornbill Festival Handbook 2026, the festival runs from **1–10 December 2026** at Kisama Heritage Village (Unity Plaza) and partner venues across Nagaland.\n\n" +
+        "Ask for a specific day (for example, “What’s on Day 1?” or “Day 5 competitions”) for the verified daily programme.",
+      source: "Hornbill Festival Handbook 2026",
+      relatedItems: [],
+      dataSourceUsed: "atlas",
+    };
+  }
+
+  const label = day
+    ? list[0]?.dateLabel || `Day ${day} — December ${day}, 2026`
+    : "Hornbill Festival 2026 programme";
+
+  const lines = list.slice(0, 18).map((doc) => {
+    const time =
+      doc.timeAsOnSheet ||
+      (() => {
+        const m = String(doc.start || "").match(/T(\d{2}):(\d{2})/);
+        if (!m) return "Time as per handbook";
+        let h = Number(m[1]);
+        const min = m[2];
+        const ap = h >= 12 ? "PM" : "AM";
+        h = h % 12 || 12;
+        const start = `${h}:${min} ${ap}`;
+        return doc.onwards ? `${start} onwards` : start;
+      })();
+    return `• ${time} — ${doc.name} @ ${doc.venue || "Venue as per handbook"}`;
+  });
+
+  const more =
+    list.length > 18
+      ? `\n\n…and ${list.length - 18} more events in the verified handbook schedule.`
+      : "";
+
+  return {
+    title: wantsCompetitions
+      ? day
+        ? `Day ${day} Competitions`
+        : "Hornbill 2026 Competitions"
+      : day
+        ? `Day ${day} Schedule`
+        : "Hornbill Festival 2026 Schedule",
+    category: "Festival Schedule",
+    answer: `${label}\n\n${lines.join("\n")}${more}`,
+    source: "Hornbill Festival Handbook 2026",
+    relatedItems: [],
+    dataSourceUsed: "atlas",
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Gemini Response Synthesis (Grounded in Retrieved Context)
 // ---------------------------------------------------------------------------
@@ -712,8 +1215,9 @@ STRICT INSTRUCTIONS:
 3. If the user's specific inquiry is NOT covered in the context, say clearly: "I don't have that specific information in the Ki-Khobor knowledge base."
 4. If a field in the context is listed as missing or not available, state that honestly rather than guessing.
 5. Keep your tone informative, warm, and respectful of Naga culture.
-6. Distinguish historical edition years (for example, 2025 handbook details) from unconfirmed future editions. Never present 2025 schedules, ceremonies, or timings as the confirmed 2026 programme.
+6. Prefer Hornbill Festival Handbook 2026 facts for schedules, competitions, and Cultural Connect. Do not present 2025 programme details as the 2026 schedule.
 7. If context marks dates or claims as unverified, unconfirmed, or requiring official confirmation, say so clearly and do not restate them as official facts.
+8. Never rank, compare, or declare any tribe as better, worse, superior, or inferior to another. Present tribes with equal respect only.
 
 ${historyText ? `RECENT CONVERSATION:\n${historyText}\n\n` : ""}KNOWLEDGE BASE CONTEXT:
 ${contextBlocks}

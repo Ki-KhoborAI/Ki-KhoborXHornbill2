@@ -9,10 +9,17 @@ export function getEventStatus(
   now: Date
 ): EventStatus | null {
   const start = Date.parse(event.start);
-  const end = Date.parse(event.end);
-  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return null;
+  if (Number.isNaN(start)) return null;
 
   const time = now.getTime();
+  if (!event.end) {
+    // No end on the verified sheet — only Upcoming before start; no Live/Completed guess.
+    return time < start ? "upcoming" : null;
+  }
+
+  const end = Date.parse(event.end);
+  if (Number.isNaN(end) || end <= start) return null;
+
   if (time < start) return "upcoming";
   if (time < end) return "live";
   return "completed";

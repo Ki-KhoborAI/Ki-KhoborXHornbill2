@@ -164,7 +164,8 @@ export function buildFestivalScheduleDemo(
   );
 }
 
-export const USE_FESTIVAL_SCHEDULE_DEMO = true;
+/** Official handbook schedule is live — keep demo off for the homepage. */
+export const USE_FESTIVAL_SCHEDULE_DEMO = false;
 
 /**
  * Deterministic demo used for SSR + hydration first paint.

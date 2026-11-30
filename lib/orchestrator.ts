@@ -16,6 +16,7 @@ import {
 import { retrieveFromAtlas } from "./retrieval/atlasRetriever";
 import { retrieveFromLocal } from "./retrieval/localRetriever";
 import { resolvePublishedTribeSlug } from "./retrieval/publishedTribeLookup";
+import { detectAllTribeSlugs } from "./tribesData";
 import type { AssistantResponse, OrchestratorRequest } from "./types";
 
 /**
@@ -49,11 +50,17 @@ export async function orchestrateMessage(
       quickIntent === "OUT_OF_SCOPE_PRIVATE" ||
       quickIntent === "OUT_OF_SCOPE_POLITICAL" ||
       quickIntent === "OUT_OF_SCOPE_PACKING" ||
+      quickIntent === "OUT_OF_SCOPE_TRIBE_COMPARISON" ||
       quickIntent === "FACTUAL_ACTIVITIES";
 
     if (!skipPublishedLookup) {
       detectedTribeSlug = await resolvePublishedTribeSlug(resolvedQuestion);
     }
+  }
+
+  const tribeSlugs = detectAllTribeSlugs(resolvedQuestion);
+  if (!detectedTribeSlug && tribeSlugs.length > 0) {
+    detectedTribeSlug = tribeSlugs[0];
   }
 
   // 2. Classify intent (Tier 1 deterministic -> Tier 2 Gemini)
@@ -85,6 +92,7 @@ export async function orchestrateMessage(
     query: resolvedQuestion,
     intent,
     tribeSlug: detectedTribeSlug,
+    tribeSlugs: tribeSlugs.length > 0 ? tribeSlugs : detectedTribeSlug ? [detectedTribeSlug] : [],
     activeLocationId,
     activeTribe,
   };

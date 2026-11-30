@@ -8,7 +8,10 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import type { FestivalDayNumber } from "../../data/festivalSchedule";
+import type {
+  FestivalDayNumber,
+  FestivalScheduleDay,
+} from "../../data/festivalSchedule";
 import { festivalSchedule } from "../../data/festivalSchedule";
 import {
   buildFestivalScheduleDemo,
@@ -28,7 +31,14 @@ const STATUS_LABEL: Record<EventStatus, string> = {
   completed: "Completed",
 };
 
-export default function FestivalSchedule() {
+type FestivalScheduleProps = {
+  /** Verified schedule from `hornbill_handbook_2026` (preferred). */
+  initialSchedule?: FestivalScheduleDay[];
+};
+
+export default function FestivalSchedule({
+  initialSchedule,
+}: FestivalScheduleProps) {
   const [day, setDay] = useState<FestivalDayNumber>(1);
   const [now, setNow] = useState<Date | null>(null);
   /** Set once after mount so demo times stay fixed while live status still updates. */
@@ -97,13 +107,14 @@ export default function FestivalSchedule() {
     };
   }, [open]);
 
-  // Demo: first paint uses a fixed anchor (SSR === client). After mount, rebuild
-  // once from wall clock so Live/Completed badges work without drifting labels.
+  // Prefer handbook data from the server. Demo only when explicitly enabled
+  // and no handbook schedule was provided.
   const scheduleSource = useMemo(() => {
+    if (initialSchedule && initialSchedule.length > 0) return initialSchedule;
     if (!USE_FESTIVAL_SCHEDULE_DEMO) return festivalSchedule;
     if (!demoAnchor) return festivalScheduleDemo;
     return buildFestivalScheduleDemo(demoAnchor);
-  }, [demoAnchor]);
+  }, [demoAnchor, initialSchedule]);
 
   const DAYS = scheduleSource.map((item) => item.day);
 

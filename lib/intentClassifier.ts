@@ -1,4 +1,5 @@
 import { GEMINI_MODEL, getGeminiClient } from "./gemini";
+import { detectAllTribeSlugs, isTribeComparisonQuery } from "./tribesData";
 import type { IntentClass } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -39,7 +40,10 @@ const STALLS_PATTERN =
   /\b(stalls?|food\s+stalls?|food\s+vendors?|vendors?|where\s+to\s+eat|eating\s+at\s+(kisama|hornbill)|naga\s+hill\s+platter|de\s+aurora)\b/i;
 
 const ARTIST_LINEUP_PATTERN =
-  /\b(artist\s+line[- ]?ups?|line[- ]?ups?|who\s+is\s+performing|performers?|concert\s+artists?|music\s+line[- ]?up|artists?\s+(at|for)\s+(the\s+)?hornbill)\b/i;
+  /\b(artist\s+line[- ]?ups?|line[- ]?ups?|who\s+is\s+performing|performers?|concert\s+artists?|music\s+line[- ]?up|artists?\s+(at|for)\s+(the\s+)?hornbill|artist\s+performing|who\s+is\s+(the\s+)?artist|details?\s+about\s+(the\s+)?artist|tell\s+me\s+about\s+(the\s+)?artist|deedot|dee\s*dot|deetdot|aiom|aayan|dj\s*quills|quills|meban\s+wahlang|zelo|knack|neme|adrian\s*c|cj\s*gurung|tony|cray\s*prod|tree\s*cabin|imagi\.?\s*land|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin)\b/i;
+
+const SCHEDULE_PATTERN =
+  /\b(schedule|programme|program|what'?s\s+on|events?\s+(on|for|today|tomorrow|this\s+day|day)|day\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)|competitions?|cultural\s+connect|mithun\s+fest|hornbill\s+handbook|daily\s+(events?|schedule|programme)|opening\s+ceremony|closing\s+ceremony)\b/i;
 
 /**
  * Tier 1: Fast deterministic classification.
@@ -65,6 +69,11 @@ export function classifyIntentDeterministically(
   // 3. Guard against packing queries
   if (PACKING_QUERY_PATTERN.test(lower)) {
     return "OUT_OF_SCOPE_PACKING";
+  }
+
+  // 3b. Never rank or compare tribes against each other
+  if (isTribeComparisonQuery(trimmed)) {
+    return "OUT_OF_SCOPE_TRIBE_COMPARISON";
   }
 
   // 4. Conversational / greeting check (standalone)
@@ -107,18 +116,24 @@ export function classifyIntentDeterministically(
     return "FACTUAL_FESTIVAL";
   }
 
-  // 12. Food stalls / vendors at Kisama
+  // 12. Handbook day programme / competitions / cultural connect
+  if (SCHEDULE_PATTERN.test(lower)) {
+    return "FACTUAL_SCHEDULE";
+  }
+
+  // 13. Food stalls / vendors at Kisama
   if (STALLS_PATTERN.test(lower)) {
     return "FACTUAL_STALLS";
   }
 
-  // 13. Artist / music lineup
+  // 14. Artist / music lineup
   if (ARTIST_LINEUP_PATTERN.test(lower)) {
     return "FACTUAL_ARTIST_LINEUP";
   }
 
-  // 14. Specific tribe query if a tribe slug is already identified
-  if (detectedTribeSlug) {
+  // 15. Multi-tribe factual (not ranking) — still FACTUAL_TRIBE
+  // 16. Specific tribe query if a tribe slug is already identified
+  if (detectedTribeSlug || detectAllTribeSlugs(trimmed).length > 0) {
     return "FACTUAL_TRIBE";
   }
 
@@ -141,6 +156,7 @@ FACTUAL_TRIBE_LIST: Inquiries about all 18 tribes or the count of tribes
 FACTUAL_TRIBE: Inquiries about a specific Naga tribe, their culture, or traditions
 FACTUAL_LOCATION: Inquiries about where the festival is held or how to reach
 FACTUAL_DATES: Inquiries about when the festival occurs or festival dates
+FACTUAL_SCHEDULE: Daily schedule, day programme, competitions, Cultural Connect, or handbook events for Hornbill 2026
 FACTUAL_FESTIVAL: Overview, history, or purpose of the Hornbill Festival
 FACTUAL_STALLS: Food stalls, vendors, menus, or where to eat at Kisama / Hornbill
 FACTUAL_ARTIST_LINEUP: Artist lineup, performers, concerts, or who is performing
@@ -148,6 +164,7 @@ FACTUAL_KNOWLEDGE: All other factual, informational, activity, regulation, natur
 OUT_OF_SCOPE_PRIVATE: Strictly hotel Wi-Fi passwords, personal booking codes, room key credentials
 OUT_OF_SCOPE_POLITICAL: Current government leaders, CM, governor, politics, elections
 OUT_OF_SCOPE_PACKING: Packing lists, luggage advice, what clothing to pack
+OUT_OF_SCOPE_TRIBE_COMPARISON: Asking which tribe is better, best, superior, or otherwise ranking tribes against each other
 
 User message: "${question.replace(/"/g, '\\"')}"
 
@@ -177,6 +194,7 @@ Respond with ONLY the exact intent class name, nothing else.`;
       "FACTUAL_TRIBE",
       "FACTUAL_LOCATION",
       "FACTUAL_DATES",
+      "FACTUAL_SCHEDULE",
       "FACTUAL_FESTIVAL",
       "FACTUAL_STALLS",
       "FACTUAL_ARTIST_LINEUP",
@@ -184,6 +202,7 @@ Respond with ONLY the exact intent class name, nothing else.`;
       "OUT_OF_SCOPE_PRIVATE",
       "OUT_OF_SCOPE_POLITICAL",
       "OUT_OF_SCOPE_PACKING",
+      "OUT_OF_SCOPE_TRIBE_COMPARISON",
     ];
 
     for (const valid of VALID_CLASSES) {

@@ -1,5 +1,7 @@
 import HomeExperience from "../components/home/HomeExperience";
+import { getFestivalScheduleFromHandbook } from "../lib/festivalHandbook";
 
-export default function HomePage() {
-  return <HomeExperience />;
+export default async function HomePage() {
+  const schedule = await getFestivalScheduleFromHandbook();
+  return <HomeExperience schedule={schedule} />;
 }

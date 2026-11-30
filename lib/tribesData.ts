@@ -113,22 +113,70 @@ export const FESTIVAL_TO_TRIBE: Readonly<Record<string, string>> = {
 };
 
 /**
- * Returns the tribe slug found in the given text, or null.
+ * Returns every tribe slug mentioned in the text (order of appearance).
  * Checks tribe slugs first (word-boundary match), then festival names.
  */
-export function detectTribeSlug(text: string): string | null {
+export function detectAllTribeSlugs(text: string): string[] {
   const lower = text.toLowerCase();
+  const found: string[] = [];
+  const seen = new Set<string>();
+
+  const push = (slug: string) => {
+    if (seen.has(slug)) return;
+    seen.add(slug);
+    found.push(slug);
+  };
+
   const detectionSlugs = [
     ...TRIBE_SLUGS,
-    ...NON_NAGA_INDIGENOUS_TRIBE_SLUGS.filter((slug) => !TRIBE_SLUGS.includes(slug)),
+    ...NON_NAGA_INDIGENOUS_TRIBE_SLUGS.filter(
+      (slug) => !TRIBE_SLUGS.includes(slug)
+    ),
   ];
+
+  // Collect slug matches with index so order follows the user question.
+  const indexed: Array<{ slug: string; index: number }> = [];
   for (const slug of detectionSlugs) {
-    if (new RegExp(`\\b${slug}\\b`, "i").test(lower)) return slug;
+    const match = lower.match(new RegExp(`\\b${slug}\\b`, "i"));
+    if (match?.index != null) indexed.push({ slug, index: match.index });
   }
-  // Common alternate name for Mikir
-  if (/\bkarbi\b/i.test(lower)) return "mikir";
-  for (const [fest, slug] of Object.entries(FESTIVAL_TO_TRIBE)) {
-    if (lower.includes(fest)) return slug;
+  if (/\bkarbi\b/i.test(lower)) {
+    const match = lower.match(/\bkarbi\b/i);
+    if (match?.index != null) indexed.push({ slug: "mikir", index: match.index });
   }
-  return null;
+  indexed.sort((a, b) => a.index - b.index);
+  for (const row of indexed) push(row.slug);
+
+  if (found.length === 0) {
+    for (const [fest, slug] of Object.entries(FESTIVAL_TO_TRIBE)) {
+      if (lower.includes(fest)) push(slug);
+    }
+  }
+
+  return found;
+}
+
+/**
+ * Returns the first tribe slug found in the given text, or null.
+ */
+export function detectTribeSlug(text: string): string | null {
+  return detectAllTribeSlugs(text)[0] ?? null;
+}
+
+/** Ranking / superiority language — Ki-Khobor never ranks tribes. */
+const TRIBE_COMPARISON_LANGUAGE_PATTERN =
+  /\b(better|best|worse|worst|superior|inferior|stronger|weaker|vs\.?|versus|compare[ds]?|comparison|favourites?|favorites?|prefer(?:able|red)?|who\s+wins|which\s+(one|tribe)\s+is\s+(better|best|superior|stronger)|more\s+(important|powerful|advanced|civilized))\b/i;
+
+/**
+ * True when the visitor asks to rank or compare tribes against each other.
+ */
+export function isTribeComparisonQuery(text: string): boolean {
+  const lower = text.toLowerCase();
+  if (!TRIBE_COMPARISON_LANGUAGE_PATTERN.test(lower)) return false;
+  const slugs = detectAllTribeSlugs(lower);
+  if (slugs.length >= 2) return true;
+  // "Which tribe is better?" with no names still asks for a ranking.
+  return /\bwhich\s+tribe\b|\bbest\s+tribe\b|\bfavourite\s+tribe\b|\bfavorite\s+tribe\b/i.test(
+    lower
+  );
 }

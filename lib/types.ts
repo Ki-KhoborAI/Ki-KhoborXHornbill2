@@ -19,13 +19,15 @@ export type IntentClass =
   | "FACTUAL_ACTIVITIES"       // Things to do / experiences at the festival
   | "FACTUAL_LOCATION"         // Where is the festival / venue
   | "FACTUAL_DATES"            // When, festival dates, duration
+  | "FACTUAL_SCHEDULE"         // Day programme / events / competitions (handbook 2026)
   | "FACTUAL_STALLS"           // Food stalls / vendors at Kisama
   | "FACTUAL_ARTIST_LINEUP"    // Artist / music lineup
   | "FACTUAL_KNOWLEDGE"        // General knowledge query (crafts, nature, music…)
   | "FOLLOWUP"                 // Contextual follow-up (pronoun, continuation)
   | "OUT_OF_SCOPE_PRIVATE"     // Hotel Wi-Fi, passwords, booking codes
   | "OUT_OF_SCOPE_POLITICAL"   // Politicians, government officials, elections
-  | "OUT_OF_SCOPE_PACKING";    // What to bring / packing list
+  | "OUT_OF_SCOPE_PACKING"     // What to bring / packing list
+  | "OUT_OF_SCOPE_TRIBE_COMPARISON"; // Ranking / comparing tribes as better/worse
 
 // ---------------------------------------------------------------------------
 // Conversation

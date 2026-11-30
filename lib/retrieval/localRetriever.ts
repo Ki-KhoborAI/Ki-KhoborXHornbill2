@@ -1,15 +1,19 @@
 import localKnowledgeData from "../../data/knowledgeBase.json";
 import {
   detectTribeSubCategory,
+  formatMultiTribeResponse,
   formatTribeAggregateResponse,
+  formatTribeComparisonDeclinedResponse,
   formatTribeResponse,
 } from "../responseBuilder";
+import { detectAllTribeSlugs } from "../tribesData";
 import {
   asString,
   type IntentClass,
   type LocalKnowledgeItem,
   type RetrievalOutcome,
   type RetrievedRecord,
+  type TribeLike,
 } from "../types";
 import { festivalDateContextScoreAdjustment } from "../knowledgeQuality";
 import { evaluateRetrievalRelevance } from "./relevanceEvaluator";
@@ -38,13 +42,38 @@ export interface LocalRetrieveParams {
   query: string;
   intent: IntentClass;
   tribeSlug: string | null;
+  tribeSlugs?: string[];
   activeLocationId?: string | null;
   activeTribe?: string | null;
+}
+
+function findLocalTribe(slug: string): TribeLike | undefined {
+  return items.find(
+    (it) =>
+      it.category === "tribe_profile" &&
+      (it.id === `tribe-${slug}` ||
+        asString(it.attributes?.tribeName)?.toLowerCase() === slug ||
+        String(it.title).toLowerCase().includes(slug))
+  );
 }
 
 export function retrieveFromLocal(params: LocalRetrieveParams): RetrievalOutcome {
   const { query, intent, tribeSlug, activeLocationId, activeTribe } = params;
   const qLower = query.toLowerCase().trim();
+  const tribeSlugs =
+    params.tribeSlugs && params.tribeSlugs.length > 0
+      ? params.tribeSlugs
+      : detectAllTribeSlugs(query);
+
+  if (intent === "OUT_OF_SCOPE_TRIBE_COMPARISON") {
+    const ordered = tribeSlugs
+      .map((slug) => findLocalTribe(slug))
+      .filter((t): t is TribeLike => Boolean(t));
+    return {
+      kind: "structured_response",
+      response: formatTribeComparisonDeclinedResponse(ordered, "local"),
+    };
+  }
 
   // 1. Tribe Aggregate Request
   if (intent === "FACTUAL_TRIBE_LIST") {
@@ -57,19 +86,31 @@ export function retrieveFromLocal(params: LocalRetrieveParams): RetrievalOutcome
     return { kind: "no_match" };
   }
 
-  // 2. Specific Tribe Request
-  if (intent === "FACTUAL_TRIBE" && tribeSlug) {
-    const tribe = items.find(
-      (it) =>
-        it.category === "tribe_profile" &&
-        (it.id === `tribe-${tribeSlug}` ||
-          asString(it.attributes?.tribeName)?.toLowerCase() === tribeSlug ||
-          String(it.title).toLowerCase().includes(tribeSlug))
-    );
-    if (tribe) {
-      const subCat = detectTribeSubCategory(query);
-      const response = formatTribeResponse(tribe, subCat, "local");
-      return { kind: "structured_response", response };
+  // 2. Specific / multi tribe request
+  if (intent === "FACTUAL_TRIBE") {
+    const slugs =
+      tribeSlugs.length > 0
+        ? tribeSlugs
+        : tribeSlug
+          ? [tribeSlug]
+          : [];
+    if (slugs.length > 1) {
+      const ordered = slugs
+        .map((slug) => findLocalTribe(slug))
+        .filter((t): t is TribeLike => Boolean(t));
+      if (ordered.length > 0) {
+        return {
+          kind: "structured_response",
+          response: formatMultiTribeResponse(ordered, "local"),
+        };
+      }
+    } else if (slugs.length === 1) {
+      const tribe = findLocalTribe(slugs[0]);
+      if (tribe) {
+        const subCat = detectTribeSubCategory(query);
+        const response = formatTribeResponse(tribe, subCat, "local");
+        return { kind: "structured_response", response };
+      }
     }
   }
 
