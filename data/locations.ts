@@ -113,9 +113,10 @@ function createMorung(id: string, tribeName: string): Location {
  * unconfirmed.
  *
  * Existing QR destinations use `/experience/{id}` for the original 17 Morungs.
- * Those IDs must not be renamed. International Morung is an additive 18th entry.
+ * Those IDs must not be renamed. Garo and International Morung are additive
+ * entries (19 total) and do not alter any existing QR destination.
  */
-export const targetMorungCount = 18;
+export const targetMorungCount = 19;
 
 export const locations: Record<string, Location> = {
   angami: {
@@ -137,6 +138,9 @@ export const locations: Record<string, Location> = {
     ...createMorung("chang", "Chang"),
     image: "/images/morungs/chang.webp",
   },
+  // Additive entry — no verified Kisama Morung narrative in the dataset yet.
+  // image: null uses the same monochrome placeholder as other pending Morungs.
+  garo: createMorung("garo", "Garo"),
   khiamniungan: createMorung("khiamniungan", "Khiamniungan"),
   konyak: {
     ...createMorung("konyak", "Konyak"),
@@ -175,7 +179,7 @@ export const locations: Record<string, Location> = {
   },
   zeliang: createMorung("zeliang", "Zeliang"),
   /**
-   * Additive 18th Morung. Unique slug `international` — does not alter any
+   * Additive Morung. Unique slug `international` — does not alter any
    * existing QR destination. Content and photography to be supplied later.
    */
   international: {

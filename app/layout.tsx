@@ -3,6 +3,7 @@ import ServiceWorkerRegistration from "../components/ServiceWorkerRegistration";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import BottomNav from "../components/BottomNav";
+import SplashScreen from "../components/SplashScreen";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -45,11 +46,14 @@ export default function RootLayout({
           style={{ height: "env(safe-area-inset-top)" }}
         />
         <ServiceWorkerRegistration />
-        {children}
         {/*
-          BottomNav uses usePathname(). With Cache Components, dynamic routes
-          (and not-found fallbacks) require a Suspense boundary around it.
+          SplashScreen / BottomNav use usePathname(). With Cache Components,
+          dynamic routes require a Suspense boundary around them.
         */}
+        <Suspense fallback={null}>
+          <SplashScreen />
+        </Suspense>
+        {children}
         <Suspense
           fallback={
             <nav

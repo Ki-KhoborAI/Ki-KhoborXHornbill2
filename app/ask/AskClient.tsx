@@ -13,9 +13,9 @@ const suggestions = [
 ];
 
 const INTRO_VARIATIONS = [
-  "Step inside the Festival of Festivals. From the 18 tribal Morungs at Kisama to live arena schedules, Naga delicacies, and crafts—ask anything and explore like an insider.",
+  "Step inside the Festival of Festivals. From the 19 tribal Morungs at Kisama to live arena schedules, Naga delicacies, and crafts—ask anything and explore like an insider.",
   "Ten days of rhythm, heritage, and stories across 18 Naga tribes. Ask about Morung traditions, daily Kisama events, local food, or visitor tips—instant answers in your pocket.",
-  "Your pocket companion for Kisama Heritage Village. Discover the stories behind all 18 Morungs, traditional attire, authentic Naga dishes, and what is happening right now.",
+  "Your pocket companion for Kisama Heritage Village. Discover the stories behind all 19 Morungs, traditional attire, authentic Naga dishes, and what is happening right now.",
   "Wondering which Morung to visit next or what traditional dish to try at Kisama? Ask anything about Naga heritage, festival timings, and local crafts.",
   "From log-drum beats and ancestral Morungs to fiery Naga cuisine and handwoven shawls—ask Ki-Khobor to guide your Hornbill Festival experience.",
 ] as const;
