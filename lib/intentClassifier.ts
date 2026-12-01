@@ -40,7 +40,10 @@ const STALLS_PATTERN =
   /\b(stalls?|food\s+stalls?|food\s+vendors?|vendors?|where\s+to\s+eat|eating\s+at\s+(kisama|hornbill)|naga\s+hill\s+platter|de\s+aurora)\b/i;
 
 const ARTIST_LINEUP_PATTERN =
-  /\b(artist\s+line[- ]?ups?|line[- ]?ups?|who\s+is\s+performing|performers?|concert\s+artists?|music\s+line[- ]?up|artists?\s+(at|for)\s+(the\s+)?hornbill|artist\s+performing|who\s+is\s+(the\s+)?artist|details?\s+about\s+(the\s+)?artist|tell\s+me\s+about\s+(the\s+)?artist|deedot|dee\s*dot|deetdot|aiom|aayan|dj\s*quills|quills|meban\s+wahlang|zelo|knack|neme|adrian\s*c|cj\s*gurung|tony|cray\s*prod|tree\s*cabin|imagi\.?\s*land|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin)\b/i;
+  /\b(artist\s+line[- ]?ups?|line[- ]?ups?|who\s+is\s+performing|performers?|concert\s+artists?|music\s+line[- ]?up|artists?\s+(at|for)\s+(the\s+)?hornbill|artist\s+performing|who\s+is\s+(the\s+)?artist|details?\s+about\s+(the\s+)?artist|tell\s+me\s+about\s+(the\s+)?artist|deedot|dee\s*dot|deetdot|aiom|aayan|dj\s*quills|quills|meban\s+wahlang|zelo|knack|neme|adrian\s*c|cj\s*gurung|tony|cray\s*prod|tree\s*cabin|imagi\.?\s*nation|imagi\.?\s*land|edm\s+stage|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin)\b/i;
+
+const IMAGI_NATION_PATTERN =
+  /\b(imagi\.?\s*nation|imagi\.?\s*land|edm\s+stage)\b/i;
 
 const SCHEDULE_PATTERN =
   /\b(schedule|programme|program|what'?s\s+on|events?\s+(on|for|today|tomorrow|this\s+day|day)|day\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)|competitions?|cultural\s+connect|mithun\s+fest|hornbill\s+handbook|daily\s+(events?|schedule|programme)|opening\s+ceremony|closing\s+ceremony)\b/i;
@@ -116,19 +119,20 @@ export function classifyIntentDeterministically(
     return "FACTUAL_FESTIVAL";
   }
 
-  // 12. Handbook day programme / competitions / cultural connect
+  // 12. imagi.NATION / EDM Stage — before handbook schedule so Day N Imagi
+  // questions do not fall into festival_schedule_event handbook rows.
+  if (IMAGI_NATION_PATTERN.test(lower) || ARTIST_LINEUP_PATTERN.test(lower)) {
+    return "FACTUAL_ARTIST_LINEUP";
+  }
+
+  // 13. Handbook day programme / competitions / cultural connect
   if (SCHEDULE_PATTERN.test(lower)) {
     return "FACTUAL_SCHEDULE";
   }
 
-  // 13. Food stalls / vendors at Kisama
+  // 14. Food stalls / vendors at Kisama
   if (STALLS_PATTERN.test(lower)) {
     return "FACTUAL_STALLS";
-  }
-
-  // 14. Artist / music lineup
-  if (ARTIST_LINEUP_PATTERN.test(lower)) {
-    return "FACTUAL_ARTIST_LINEUP";
   }
 
   // 15. Multi-tribe factual (not ranking) — still FACTUAL_TRIBE
@@ -159,7 +163,7 @@ FACTUAL_DATES: Inquiries about when the festival occurs or festival dates
 FACTUAL_SCHEDULE: Daily schedule, day programme, competitions, Cultural Connect, or handbook events for Hornbill 2026
 FACTUAL_FESTIVAL: Overview, history, or purpose of the Hornbill Festival
 FACTUAL_STALLS: Food stalls, vendors, menus, or where to eat at Kisama / Hornbill
-FACTUAL_ARTIST_LINEUP: Artist lineup, performers, concerts, or who is performing
+FACTUAL_ARTIST_LINEUP: Artist lineup, performers, concerts, imagi.NATION / imagi.LAND / EDM Stage, or who is performing
 FACTUAL_KNOWLEDGE: All other factual, informational, activity, regulation, nature, or general knowledge inquiries
 OUT_OF_SCOPE_PRIVATE: Strictly hotel Wi-Fi passwords, personal booking codes, room key credentials
 OUT_OF_SCOPE_POLITICAL: Current government leaders, CM, governor, politics, elections

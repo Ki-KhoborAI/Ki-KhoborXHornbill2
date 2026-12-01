@@ -9,6 +9,7 @@ import {
 } from "../lib/askContext";
 import { searchKnowledge } from "../lib/knowledgeSearch";
 import AskInput from "./AskInput";
+import FormattedAnswer from "./FormattedAnswer";
 import SuggestionBubbles, {
   type SuggestionBubbleItem,
 } from "./SuggestionBubbles";
@@ -255,7 +256,7 @@ export default function KiKhoborConversation({
                       className="w-full max-w-2xl space-y-3"
                       aria-live="polite"
                     >
-                      <div className="rounded-2xl bg-white/[0.05] px-4 py-4 sm:px-5 sm:py-5">
+                      <div className="rounded-2xl border border-white/10 bg-[#111111] px-4 py-4 sm:px-5 sm:py-5">
                         {message.category ? (
                           <p className="mb-2 text-[10px] font-medium uppercase tracking-[0.14em] text-white/40">
                             {message.category}
@@ -266,9 +267,7 @@ export default function KiKhoborConversation({
                             {message.title}
                           </h2>
                         ) : null}
-                        <div className="whitespace-pre-wrap text-sm leading-relaxed text-neutral-200">
-                          {message.text}
-                        </div>
+                        <FormattedAnswer text={message.text} />
                       </div>
                     </div>
                   ) : (

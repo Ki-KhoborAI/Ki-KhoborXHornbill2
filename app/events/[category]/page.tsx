@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import EventsCategoryClient from "../../../components/events/EventsCategoryClient";
 import {
   eventCategories,
@@ -17,6 +18,8 @@ async function ImagiNationCategoryPage({
 }: {
   category: (typeof eventCategories)[EventCategorySlug];
 }) {
+  // Mongo schedule is request-time only (Cache Components / prerender safety).
+  await connection();
   const imagiSchedule = await getImagiNationScheduleFromArtistLineup();
   return (
     <EventsCategoryClient category={category} imagiSchedule={imagiSchedule} />
