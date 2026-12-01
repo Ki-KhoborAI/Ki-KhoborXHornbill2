@@ -28,19 +28,19 @@ const TRIBE_AGGREGATE_PATTERN =
   /how\s+many\s+.*tribes?|number\s+of\s+.*tribes?|count\s+of\s+.*tribes?|tribes?\s+count|name\s+(all\s+)?(the\s+)?(\d+\s+)?(naga\s+)?tribes|list\s+(all\s+)?(the\s+)?(\d+\s+)?(naga\s+)?tribes|what\s+are\s+the\s+(different\s+)?(\d+\s+)?(naga\s+)?tribes|tell\s+me\s+all\s+(the\s+)?(naga\s+)?tribe\s+names|give\s+me\s+(the\s+)?names\s+of\s+(the\s+)?tribes|which\s+tribes\s+(are\s+there|exist|live|are\s+represented)|all\s+(the\s+)?(\d+\s+)?(naga\s+)?tribes|list\s+of\s+tribes|naga\s+tribes(\s+and\s+their\s+cultures?)?/i;
 
 const LOCATION_PATTERN =
-  /\b(where\s+is\s+(the\s+)?(hornbill|festival|venue|held|located|taking\s+place)|location\s+of\s+(the\s+)?(hornbill|festival)|venue\s+of\s+(the\s+)?(hornbill|festival)|how\s+to\s+reach\s+(kisama|hornbill))\b/i;
+  /\b(where\s+(is|was)\s+(the\s+)?(hornbill|festival|venue|held|located|taking\s+place|imagi\.?\s*land|imagi\.?\s*nation)|where\s+(is|was)\s+imagi|location\s+of\s+(the\s+)?(hornbill|festival|imagi)|venue\s+of\s+(the\s+)?(hornbill|festival|imagi)|imagi\.?\s*land\s+(located|location|venue)|how\s+to\s+reach\s+(kisama|hornbill|imagi))\b/i;
 
 const DATES_PATTERN =
-  /\b(when\s+is\s+(the\s+)?(hornbill|festival)|dates?\s+of\s+(the\s+)?(hornbill|festival)|duration\s+of\s+(the\s+)?(hornbill|festival)|festival\s+dates?|timing\s+of\s+(the\s+)?(hornbill|festival)|which\s+month\s+is\s+hornbill)\b/i;
+  /\b(when\s+is\s+(the\s+)?(hornbill|festival)|dates?\s+of\s+(the\s+)?(hornbill|festival)|duration\s+of\s+(the\s+)?(hornbill|festival)|how\s+many\s+days?\s+(is|are|does|do)?\s*(the\s+)?(hornbill|festival)|how\s+long\s+(is|does)\s+(the\s+)?(hornbill|festival)|(hornbill|festival)\s+(is\s+)?celebrated\s+(for\s+)?how\s+many\s+days?|festival\s+dates?|timing\s+of\s+(the\s+)?(hornbill|festival)|which\s+month\s+is\s+hornbill)\b/i;
 
 const FESTIVAL_OVERVIEW_PATTERN =
-  /\b(what\s+is\s+(the\s+)?hornbill\s+festival|history\s+of\s+hornbill|why\s+is\s+it\s+called\s+hornbill|significance\s+of\s+hornbill\s+festival|purpose\s+of\s+(the\s+)?hornbill\s+festival)\b/i;
+  /\b(what\s+is\s+(the\s+)?hornbill\s+festival|history\s+of\s+hornbill|why\s+is\s+(the\s+)?hornbill(\s+festival)?\s+celebrated|why\s+(do|does|is)\s+(they|people|nagaland|we)?\s*.{0,20}hornbill|why\s+is\s+it\s+called\s+hornbill|significance\s+of\s+hornbill\s+festival|purpose\s+of\s+(the\s+)?hornbill\s+festival|introduction\s+to\s+nagaland|land\s+of\s+festivals)\b/i;
 
 const STALLS_PATTERN =
   /\b(stalls?|food\s+stalls?|food\s+vendors?|vendors?|where\s+to\s+eat|eating\s+at\s+(kisama|hornbill)|naga\s+hill\s+platter|de\s+aurora)\b/i;
 
 const ARTIST_LINEUP_PATTERN =
-  /\b(artist\s+line[- ]?ups?|line[- ]?ups?|who\s+is\s+performing|performers?|concert\s+artists?|music\s+line[- ]?up|artists?\s+(at|for)\s+(the\s+)?hornbill|artist\s+performing|who\s+is\s+(the\s+)?artist|details?\s+about\s+(the\s+)?artist|tell\s+me\s+about\s+(the\s+)?artist|deedot|dee\s*dot|deetdot|aiom|aayan|dj\s*quills|quills|meban\s+wahlang|zelo|knack|neme|adrian\s*c|cj\s*gurung|tony|cray\s*prod|tree\s*cabin|imagi\.?\s*nation|imagi\.?\s*land|edm\s+stage|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin)\b/i;
+  /\b(artist\s+line[- ]?ups?|line[- ]?ups?|who\s+is\s+performing|performers?|concert\s+artists?|music\s+line[- ]?up|artists?\s+(at|for)\s+(the\s+)?hornbill|artist\s+performing|who\s+is\s+(the\s+)?artist|details?\s+about\s+(the\s+)?artist|tell\s+me\s+about\s+(the\s+)?artist|deedot|dee\s*dot|deetdot|aiom|aayan|dj\s*quills|quills|meban\s+wahlang|zelo|knack|neme|adrian\s*c|cj\s*gurung|tony|cray\s*prod|tree\s*cabin|imagi\.?\s*nation|imagi\.?\s*land|edm\s+stage|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin|camp(ing)?\s+(at|in|inside)\s+(imagi|kisama)|camp\s+at\s+imagi)\b/i;
 
 const IMAGI_NATION_PATTERN =
   /\b(imagi\.?\s*nation|imagi\.?\s*land|edm\s+stage)\b/i;
@@ -104,17 +104,17 @@ export function classifyIntentDeterministically(
     return "FACTUAL_ACTIVITIES";
   }
 
-  // 9. Location queries
+  // 9. Location queries (before artist — "Where was Imagi.LAND located?")
   if (LOCATION_PATTERN.test(lower)) {
     return "FACTUAL_LOCATION";
   }
 
-  // 10. Dates / timing queries
+  // 10. Dates / timing / festival duration
   if (DATES_PATTERN.test(lower)) {
     return "FACTUAL_DATES";
   }
 
-  // 11. Festival overview
+  // 11. Festival overview / purpose / Nagaland intro nicknames
   if (FESTIVAL_OVERVIEW_PATTERN.test(lower)) {
     return "FACTUAL_FESTIVAL";
   }
@@ -130,7 +130,7 @@ export function classifyIntentDeterministically(
     return "FACTUAL_SCHEDULE";
   }
 
-  // 14. Food stalls / vendors at Kisama
+  // 14. Food stalls / vendors at Kisama (not generic food words alone)
   if (STALLS_PATTERN.test(lower)) {
     return "FACTUAL_STALLS";
   }
@@ -156,15 +156,15 @@ CONVERSATIONAL: Greetings, thanks, polite chit-chat, farewells
 IDENTITY_QUERY: Asking who the assistant is or what it can do
 FACTUAL_ACTIVITIES: Asking what to do, see, enjoy, or experience at the festival
 FACTUAL_MORUNG: Inquiries about morungs (traditional dormitories)
-FACTUAL_TRIBE_LIST: Inquiries about all 18 tribes or the count of tribes
+FACTUAL_TRIBE_LIST: Inquiries about all 18 tribes or the count of tribes ONLY (not festival duration)
 FACTUAL_TRIBE: Inquiries about a specific Naga tribe, their culture, or traditions
-FACTUAL_LOCATION: Inquiries about where the festival is held or how to reach
-FACTUAL_DATES: Inquiries about when the festival occurs or festival dates
-FACTUAL_SCHEDULE: Daily schedule, day programme, competitions, Cultural Connect, or handbook events for Hornbill 2026
-FACTUAL_FESTIVAL: Overview, history, or purpose of the Hornbill Festival
-FACTUAL_STALLS: Food stalls, vendors, menus, or where to eat at Kisama / Hornbill
-FACTUAL_ARTIST_LINEUP: Artist lineup, performers, concerts, imagi.NATION / imagi.LAND / EDM Stage, or who is performing
-FACTUAL_KNOWLEDGE: All other factual, informational, activity, regulation, nature, or general knowledge inquiries
+FACTUAL_LOCATION: Where the festival / Kisama / imagi.LAND is held or located, or how to reach
+FACTUAL_DATES: When the festival occurs, festival dates, or how many days the Hornbill Festival lasts
+FACTUAL_SCHEDULE: Daily schedule, day programme, competitions, opening/closing ceremony, Cultural Connect, or handbook events for Hornbill 2026
+FACTUAL_FESTIVAL: Overview, history, purpose, or why the Hornbill Festival is celebrated; also "land of festivals" / introduction to Nagaland
+FACTUAL_STALLS: Food stalls, vendors, menus, or where to eat at Kisama / Hornbill (NOT generic foods like rice beer alone)
+FACTUAL_ARTIST_LINEUP: Artist lineup, performers, concerts, imagi.NATION / imagi.LAND / EDM Stage, tree cabin booking, or camping/stay at imagi
+FACTUAL_KNOWLEDGE: All other factual, informational, activity, regulation, nature, food culture (e.g. rice beer/zutho), or general knowledge inquiries
 OUT_OF_SCOPE_PRIVATE: Strictly hotel Wi-Fi passwords, personal booking codes, room key credentials
 OUT_OF_SCOPE_POLITICAL: Current government leaders, CM, governor, politics, elections
 OUT_OF_SCOPE_PACKING: Packing lists, luggage advice, what clothing to pack

@@ -49,6 +49,7 @@ function isScheduleListable(doc: ArtistLineupDoc): boolean {
   if (doc.includeInLineupSchedule === false) return false;
   if (
     doc.recordType === "overview" ||
+    doc.recordType === "daytime_schedule_overview" ||
     doc.recordType === "artist_profile" ||
     doc.recordType === "venue_booking"
   ) {
@@ -67,15 +68,41 @@ function artistDisplayName(doc: ArtistLineupDoc): string {
   ).trim();
 }
 
+function sortKeyForTime(time: string | null | undefined): number {
+  const raw = (time || "").toLowerCase();
+  const m = raw.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
+  if (!m) return 9999;
+  let hour = Number(m[1]);
+  const minute = Number(m[2] || 0);
+  const ap = m[3];
+  if (ap === "pm" && hour < 12) hour += 12;
+  if (ap === "am" && hour === 12) hour = 0;
+  return hour * 60 + minute;
+}
+
 function toEntry(doc: ArtistLineupDoc): ImagiNationScheduleEntry {
+  const name = artistDisplayName(doc);
+  const recordType = String(doc.recordType || "");
+  const isDaytime = recordType === "daytime_activity";
+  const isStageOpen = recordType === "stage_hours";
+
   return {
-    id: doc.slug || `${doc.dayNumber}-${artistDisplayName(doc)}`,
-    title: artistDisplayName(doc),
+    id: doc.slug || `${doc.dayNumber}-${name}`,
+    title: name,
     timeLabel: doc.time || undefined,
     stageOrZone: doc.stage || undefined,
     venue: doc.venue || undefined,
-    artistOrSpeaker: doc.artistName || doc.billingAsOnPoster || undefined,
-    description: doc.title && doc.title !== artistDisplayName(doc) ? doc.title : undefined,
+    artistOrSpeaker:
+      isDaytime || isStageOpen
+        ? undefined
+        : doc.artistName || doc.billingAsOnPoster || undefined,
+    description: isDaytime
+      ? "Daytime at imagi.LAND"
+      : isStageOpen
+        ? "imagi.NATION EDM Stage"
+        : doc.title && doc.title !== name
+          ? doc.title
+          : undefined,
     dateLabel: doc.dateAsOnPoster || doc.date || undefined,
   };
 }
@@ -121,6 +148,14 @@ export async function getImagiNationScheduleFromArtistLineup(): Promise<
         bucket.dateLabel = DATE_LABELS[day];
       }
       bucket.entries.push(toEntry(doc));
+    }
+
+    for (const day of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as ImagiDayNumber[]) {
+      const bucket = byDay.get(day);
+      if (!bucket) continue;
+      bucket.entries.sort(
+        (a, b) => sortKeyForTime(a.timeLabel) - sortKeyForTime(b.timeLabel)
+      );
     }
 
     return ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as ImagiDayNumber[]).map(

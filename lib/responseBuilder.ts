@@ -253,7 +253,8 @@ export function buildFestivalActivitiesResponse(): AssistantResponse {
       "- Food Festival: Taste authentic Naga cuisine, traditional smoked meats, rice beer, and more.\n" +
       "- Craft & Handloom Sales: Browse and buy traditional Naga shawls, cane-bamboo crafts, and handloom textiles.\n" +
       "- Morung Visits: Explore tribal morungs (traditional dormitories) at Kisama, each showcasing tribal architecture and artefacts.\n" +
-      "- Adventure Activities: Trekking in Dzukou Valley, village walks in Khonoma, offroading, and heritage walks are available nearby.",
+      "- Adventure Activities: Trekking in Dzukou Valley, village walks in Khonoma, offroading, and heritage walks are available nearby.\n\n" +
+      "Ask about a specific day (for example, Day 1) for the verified Hornbill Festival 2026 handbook schedule.",
     source: "Hornbill Festival Handbook 2026",
     relatedItems: [
       { id: "kisama-heritage-venue-kisama-naga-heritage-village", title: "Kisama - Naga Heritage Village", category: "kisama_heritage" },
@@ -857,7 +858,7 @@ export function formatVenueBookingResponse(
   const intro =
     booking.profile?.summary || booking.bio
       ? `${name}. ${(booking.profile?.summary || booking.bio || "").trim()}`
-      : `${name} booking details from the verified imagi.LAND catalogue.`;
+      : `${name} is a verified stay / venue option at imagi.LAND, Kisama during Hornbill Festival 2026.`;
   const bullets: string[] = [];
 
   if (booking.booking?.status) {
@@ -1157,6 +1158,8 @@ export function formatHandbookScheduleResponse(params: {
   const wantsCultural =
     /cultural\s+connect|cultural\s+troupe|cultural\s+programme/i.test(qLower);
   const wantsMithun = /mithun|porba/i.test(qLower);
+  const wantsOpening = /opening\s+ceremony/i.test(qLower);
+  const wantsClosing = /closing\s+ceremony/i.test(qLower);
 
   if (wantsCultural && overview) {
     const phaseLines = (overview.phases || []).map((phase) => {
@@ -1201,7 +1204,11 @@ export function formatHandbookScheduleResponse(params: {
           `${e.name || ""} ${e.eventCategory || ""}`
         )
       )
-    : events;
+    : wantsOpening
+      ? events.filter((e) => /opening\s+ceremony/i.test(String(e.name || "")))
+      : wantsClosing
+        ? events.filter((e) => /closing\s+ceremony/i.test(String(e.name || "")))
+        : events;
 
   const list = filtered.length > 0 ? filtered : events;
   if (list.length === 0) {
@@ -1209,8 +1216,9 @@ export function formatHandbookScheduleResponse(params: {
       title: "Hornbill Festival 2026 Dates",
       category: "Festival Schedule",
       answer:
-        "According to the Hornbill Festival Handbook 2026, the festival runs from 1–10 December 2026 at Kisama Heritage Village (Unity Plaza) and partner venues across Nagaland.\n\n" +
+        "According to the Hornbill Festival Handbook 2026, the festival runs from 1–10 December 2026 (10 days) at Kisama Heritage Village (Unity Plaza) and partner venues across Nagaland.\n\n" +
         "- Dates: 1–10 December 2026\n" +
+        "- Duration: 10 days\n" +
         "- Main venue: Kisama Heritage Village (Unity Plaza)\n" +
         "- Tip: Ask for a specific day (for example, Day 1 or Day 5 competitions) for the verified daily programme.",
       source: "Hornbill Festival Handbook 2026",
@@ -1219,9 +1227,13 @@ export function formatHandbookScheduleResponse(params: {
     };
   }
 
-  const label = day
-    ? list[0]?.dateLabel || `Day ${day} — December ${day}, 2026`
-    : "Hornbill Festival 2026 programme";
+  const label = wantsOpening
+    ? "Official Opening Ceremony — Hornbill Festival 2026"
+    : wantsClosing
+      ? "Official Closing Ceremony — Hornbill Festival 2026"
+      : day
+        ? list[0]?.dateLabel || `Day ${day} — December ${day}, 2026`
+        : "Hornbill Festival 2026 programme";
 
   const lines = list.slice(0, 18).map((doc) => {
     const time =
@@ -1245,13 +1257,17 @@ export function formatHandbookScheduleResponse(params: {
       : "";
 
   return {
-    title: wantsCompetitions
-      ? day
-        ? `Day ${day} Competitions`
-        : "Hornbill 2026 Competitions"
-      : day
-        ? `Day ${day} Schedule`
-        : "Hornbill Festival 2026 Schedule",
+    title: wantsOpening
+      ? "Opening Ceremony"
+      : wantsClosing
+        ? "Closing Ceremony"
+        : wantsCompetitions
+          ? day
+            ? `Day ${day} Competitions`
+            : "Hornbill 2026 Competitions"
+          : day
+            ? `Day ${day} Schedule`
+            : "Hornbill Festival 2026 Schedule",
     category: "Festival Schedule",
     answer: `${label}\n\n${lines.join("\n")}${more}`,
     source: "Hornbill Festival Handbook 2026",
@@ -1300,8 +1316,9 @@ STRICT GROUNDING:
 5. Keep your tone informative, warm, and respectful of Naga culture.
 6. Prefer Hornbill Festival Handbook 2026 facts for general schedules, competitions, and Cultural Connect. Prefer artist_lineup facts for imagi.NATION / EDM Stage. Do not present 2025 programme details as the 2026 schedule.
 7. If context marks dates or claims as unverified, unconfirmed, or requiring official confirmation, say so clearly and do not restate them as official facts.
-8. Never rank, compare, or declare any tribe as better, worse, superior, or inferior to another.
-9. Never mention MongoDB, collection names, raw source tags, workbook paths, or bracketed citations in the answer.
+8. Never rank, compare, or declare any tribe as better, worse, superior, or inferior to another. Present tribes with equal respect only.
+9. Do NOT invent tribe-specific disclaimers (for example about the Angami tribe) unless the user asked about that tribe. Answer the question directly from the best matching context title.
+10. Never mention MongoDB, collection names, raw source tags, workbook paths, or bracketed citations in the answer.
 
 ANSWER FORMAT (required for multi-detail answers):
 - Target about 60–140 words: not a one-line stub and not a dense wall of text.

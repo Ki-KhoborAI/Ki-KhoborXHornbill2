@@ -10,6 +10,13 @@ const TRIBE_ATTRIBUTE_FOLLOWUP_PATTERN =
   /\b(traditional\s+festival|festival|attire|dress|clothing|shawl|costume|traditions?|customs?|culture|significance|morung|dormitory|where\s+do\s+they\s+live|region|district|language|history)\b/i;
 
 /**
+ * Self-contained topics that must NOT inherit a tribe from chat history or
+ * an active tribe page (e.g. "What is a morung?" while browsing Konyak).
+ */
+const SELF_CONTAINED_TOPIC_PATTERN =
+  /\b(hornbill\s+festival|what\s+is\s+(the\s+)?hornbill|why\s+is\s+(the\s+)?hornbill|introduction\s+to\s+nagaland|land\s+of\s+festivals|nagaland\s+known\s+as|what\s+is\s+a\s+morung|general\s+morung|morungs?\s+at\s+kisama|kisama\s+heritage\s+village\s*[-–—:]?\s*general|opening\s+ceremony|closing\s+ceremony|imagi\.?\s*land|imagi\.?\s*nation|tree\s*cabin|camping|rice\s+beer|zutho|thutshe)\b/i;
+
+/**
  * Inspects conversation history (most recent first) to find the most recently
  * mentioned tribe slug.
  */
@@ -43,12 +50,23 @@ export function resolveContext(
 ): ResolvedContext {
   const trimmedQuestion = question.trim();
   const directTribeSlug = detectTribeSlug(trimmedQuestion);
+  const selfContained = SELF_CONTAINED_TOPIC_PATTERN.test(trimmedQuestion);
 
   // If a tribe is directly mentioned in the current question, use it immediately
   if (directTribeSlug) {
     return {
       resolvedQuestion: trimmedQuestion,
       detectedTribeSlug: directTribeSlug,
+      resolvedFromHistory: false,
+    };
+  }
+
+  // Festival / Nagaland / general-morung questions stand alone — do not inherit
+  // a prior tribe (that caused "Why is hornbill celebrated?" → Angami Sekrenyi).
+  if (selfContained) {
+    return {
+      resolvedQuestion: trimmedQuestion,
+      detectedTribeSlug: null,
       resolvedFromHistory: false,
     };
   }
@@ -91,7 +109,8 @@ export function resolveContext(
   }
 
   // If activeTribe is passed in (e.g. browsing a specific Morung/location page)
-  if (activeTribe) {
+  // only bind it for short tribe-attribute follow-ups, not every Ask message.
+  if (activeTribe && (hasPronoun || (hasAttributeQuery && isShortQuery))) {
     const slug = detectTribeSlug(activeTribe);
     if (slug) {
       return {

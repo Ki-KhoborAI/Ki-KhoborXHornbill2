@@ -32,6 +32,9 @@ const SYNONYMS: Record<string, string[]> = {
   tribes: ["tribe", "angami", "ao", "konyak", "sumi", "lotha", "chakhesang", "communities"],
   morung: ["morungs", "dormitory", "village", "architecture", "kisama"],
   dzukou: ["valley", "trek", "trekking", "nature", "trail"],
+  nagaland: ["introduction", "visitors", "land", "festivals", "kohima"],
+  festivals: ["land", "nagaland", "hornbill", "purpose"],
+  beer: ["rice", "zutho", "thutshe", "brew"],
 };
 
 const STOPWORDS = new Set([
@@ -182,7 +185,24 @@ export function retrieveFromLocal(params: LocalRetrieveParams): RetrievalOutcome
     }
 
     if (intent === "FACTUAL_MORUNG" || rawTokens.includes("morung") || rawTokens.includes("morungs") || qLower.includes("morung")) {
-      if (tribeSlug) {
+      const tribeNamedInQuery = detectAllTribeSlugs(qLower).length > 0;
+      const wantsGeneralMorung =
+        /what\s+is\s+a\s+morung|general\s+morung|kisama\s+heritage\s+village\s*[-–—:]?\s*general/i.test(qLower) ||
+        (!tribeNamedInQuery &&
+          /what\s+is\s+.*morung|morungs?\s+overview|significance\s+of\s+(the\s+)?morungs?/i.test(qLower));
+
+      if (wantsGeneralMorung) {
+        if (
+          id === "morungs-overview-kisama-heritage-village-general-morung-description" ||
+          (id.includes("general") && id.includes("morung"))
+        ) {
+          score += 450;
+        } else if (id.includes("count-and-meaning") || id.includes("morungs-at-kisama")) {
+          score += 200;
+        } else if (id.includes("morung") || t.includes("morung")) {
+          score += 40;
+        }
+      } else if (tribeSlug && tribeNamedInQuery) {
         const targetId = tribeSlug === "sumi" ? "morungs-overview-sumi-sema-morung" : `morungs-overview-${tribeSlug}-morung`;
         if (id === targetId) {
           score += 400;
@@ -235,6 +255,30 @@ export function retrieveFromLocal(params: LocalRetrieveParams): RetrievalOutcome
       if (id.includes("history") || id.includes("purpose")) {
         score += 120;
       }
+    }
+
+    if (
+      /introduction\s+to\s+nagaland|land\s+of\s+festivals|nagaland\s+known\s+as/i.test(qLower)
+    ) {
+      if (id === "introduction-to-nagaland-for-visitors" || t.includes("introduction to nagaland")) {
+        score += 320;
+      }
+    }
+    if (/why\s+.*hornbill|purpose\s+of\s+(the\s+)?(hornbill|festival)|why\s+.*celebrated/i.test(qLower)) {
+      if (id.includes("purpose") || t.includes("purpose")) score += 260;
+      if (id === "what-the-hornbill-festival-is" || t.includes("what the hornbill festival is")) {
+        score += 180;
+      }
+      if (cat.includes("tribe") || id.startsWith("tribe-")) score -= 200;
+    }
+    if (/how\s+many\s+days|how\s+long|duration|festival\s+dates/i.test(qLower)) {
+      if (id.includes("duration") || t.includes("duration")) score += 260;
+      if (id.includes("date") || t.includes("date")) score += 160;
+      if (cat.includes("tribe") || id.startsWith("tribe-")) score -= 200;
+    }
+    if (/rice\s+beer|zutho|thutshe/i.test(qLower)) {
+      if (/rice\s+beer|zutho|thutshe|brew/i.test(`${t} ${c}`)) score += 180;
+      if (cat.includes("tribe") && !/rice\s+beer|zutho|thutshe/i.test(t)) score -= 120;
     }
 
     // Active context boost

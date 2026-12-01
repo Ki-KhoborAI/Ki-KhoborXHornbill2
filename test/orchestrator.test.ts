@@ -260,6 +260,49 @@ describe("Orchestration Layer - Intent Classification", () => {
       "FACTUAL_FESTIVAL"
     );
   });
+
+  it("classifies festival duration, purpose, imagi location, and opening ceremony", () => {
+    assert.equal(
+      classifyIntentDeterministically(
+        "How many days is the hornbill festival celebrated",
+        null
+      ),
+      "FACTUAL_DATES"
+    );
+    assert.equal(
+      classifyIntentDeterministically("Why is hornbill festival celebrated", null),
+      "FACTUAL_FESTIVAL"
+    );
+    assert.equal(
+      classifyIntentDeterministically("Where was Imagi.LAND located?", null),
+      "FACTUAL_LOCATION"
+    );
+    assert.equal(
+      classifyIntentDeterministically("When is the official opening ceremony", null),
+      "FACTUAL_SCHEDULE"
+    );
+    assert.equal(
+      classifyIntentDeterministically("Why is Nagaland known as the land of festivals", null),
+      "FACTUAL_FESTIVAL"
+    );
+  });
+
+  it("does not inherit tribe context for self-contained Hornbill / morung questions", () => {
+    const history = [
+      { role: "user" as const, text: "Tell me about the Angami tribe" },
+      {
+        role: "assistant" as const,
+        text: "The Angami tribe lives mainly in Kohima district.",
+      },
+    ];
+    const why = resolveContext("Why is hornbill festival celebrated", history);
+    assert.equal(why.detectedTribeSlug, null);
+    assert.equal(why.resolvedFromHistory, false);
+
+    const morung = resolveContext("What is a morung?", [], "konyak");
+    assert.equal(morung.detectedTribeSlug, null);
+    assert.match(morung.resolvedQuestion, /what is a morung/i);
+  });
 });
 
 describe("Orchestration Layer - Relevance Evaluation", () => {
