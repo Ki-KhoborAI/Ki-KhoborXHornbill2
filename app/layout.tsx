@@ -1,10 +1,13 @@
 import { Suspense } from "react";
+import { GoogleAnalytics } from "@next/third-parties/google";
 import ServiceWorkerRegistration from "../components/ServiceWorkerRegistration";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import BottomNav from "../components/BottomNav";
 import SplashScreen from "../components/SplashScreen";
 import "./globals.css";
+
+const gaMeasurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim();
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -68,6 +71,7 @@ export default function RootLayout({
         >
           <BottomNav />
         </Suspense>
+        {gaMeasurementId ? <GoogleAnalytics gaId={gaMeasurementId} /> : null}
       </body>
     </html>
   );

@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@google/genai": "^3.3.0",
+    "@next/third-parties": "^16.4.6",
     "@upstash/ratelimit": "^2.2.1",
     "@upstash/redis": "^1.41.0",
     "bcryptjs": "^3.0.3",
