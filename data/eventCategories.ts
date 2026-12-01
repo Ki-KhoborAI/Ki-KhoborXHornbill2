@@ -25,16 +25,17 @@ export const eventCategories: Record<EventCategorySlug, EventCategory> = {
     image: "/images/morungs/angami-card.jpg",
     cardDescription: "Art, music and contemporary creative experiences.",
     description:
-      "Discover imagi.NATION, a creative platform associated with Hornbill Festival.",
+      "Discover imagi.NATION at imagi.LAND, Kisama — daytime Children's Park, evening EDM Stage, and the Hornbill Music Festival artist billings for 1–10 December 2026.",
+    aboutTitle: "About imagi.NATION 2026",
     about:
-      "In 2024, imagi.NATION announced the third edition of IMAGISTAGE, scheduled at imagi.LAND in Kisama, focusing on contemporary art, music and creative expression. Details of the 2026 programme will be added as verified information becomes available.",
+      "During Hornbill Festival 2026 (1–10 December), imagi.LAND at Kisama runs a daily daytime programme with Children's Park from 11:00 AM to 4:00 PM. The EDM Stage opens at 6:00 PM, and each night features a billed artist from 9:00 PM onwards. Use the day selector below for that day's full schedule and performer.",
     suggestedQuestions: [
-      "What information is available about Imagi Nation?",
-      "Are Imagi Nation artist lineup details available?",
-      "Is an Imagi Nation performance schedule available?",
-      "What was IMAGISTAGE?",
+      "What is the imagi.LAND daytime schedule?",
+      "What time does the EDM Stage open?",
+      "Who is performing at imagi on Day 1?",
+      "Can I camp at imagi?",
       "Where was imagi.LAND located?",
-      "Is the 2026 imagi.NATION programme confirmed?",
+      "Show me the imagi.NATION artist lineup",
     ],
   },
   "cultural-programmes": {
