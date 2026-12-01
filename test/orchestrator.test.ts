@@ -186,6 +186,24 @@ describe("Orchestration Layer - Intent Classification", () => {
       classifyIntentDeterministically("What is the artist lineup?", null),
       "FACTUAL_ARTIST_LINEUP"
     );
+    assert.equal(
+      classifyIntentDeterministically(
+        "What information is available about Imagi Nation?",
+        null
+      ),
+      "FACTUAL_ARTIST_LINEUP"
+    );
+    assert.equal(
+      classifyIntentDeterministically(
+        "Are Imagi Nation artist lineup details available?",
+        null
+      ),
+      "FACTUAL_ARTIST_LINEUP"
+    );
+    assert.equal(
+      classifyIntentDeterministically("Day 2 imagi.NATION schedule", null),
+      "FACTUAL_ARTIST_LINEUP"
+    );
   });
 
   it("classifies specific tribe queries when tribe slug is detected", () => {

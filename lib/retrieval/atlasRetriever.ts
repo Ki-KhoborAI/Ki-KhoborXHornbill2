@@ -136,17 +136,23 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
     };
   }
 
-  // 0b. Artist lineup catalogue (`artist_lineup`)
+  // 0b. Artist lineup catalogue (`artist_lineup`) — imagi.NATION / EDM Stage
   if (intent === "FACTUAL_ARTIST_LINEUP") {
     const artists = (await artistCol
       .find(CATALOG_VISIBLE_FILTER)
       .sort({ dayNumber: 1, artistName: 1, name: 1, title: 1 })
       .toArray()) as ArtistLineupDoc[];
     const matched = findMatchingArtist(artists, qLower);
+    const askingImagi =
+      /imagi\.?\s*nation|imagi\.?\s*land|edm\s+stage/i.test(qLower);
     const askingSchedule =
-      /line\s*-?\s*up|all\s+artists|who\s+is\s+performing|performers?/i.test(
+      (askingImagi ||
+        /line\s*-?\s*up|all\s+artists|who\s+is\s+performing|performers?|information\s+(is\s+)?available|artist\s+line\s*-?\s*up\s+details?/i.test(
+          qLower
+        )) &&
+      !/tree\s*cabin|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin/i.test(
         qLower
-      ) && !/tree\s*cabin|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin/i.test(qLower);
+      );
 
     if (matched?.recordType === "venue_booking" && !askingSchedule) {
       return {
@@ -157,6 +163,7 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
     if (
       matched &&
       matched.recordType !== "venue_booking" &&
+      !askingImagi &&
       (matched.bio ||
         matched.profile ||
         matched.recordType === "artist_profile" ||
@@ -180,7 +187,7 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
     }
     return {
       kind: "structured_response",
-      response: formatArtistLineupResponse(artists, "atlas"),
+      response: formatArtistLineupResponse(artists, "atlas", query),
     };
   }
 

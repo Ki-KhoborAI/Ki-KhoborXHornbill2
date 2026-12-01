@@ -22,7 +22,7 @@ export const eventCategories: Record<EventCategorySlug, EventCategory> = {
   "imagi-nation": {
     slug: "imagi-nation",
     title: "Imagi Nation",
-    image: "/images/morungs/angami-card.jpg",
+    image: "/images/events/imagi-nation.webp",
     cardDescription: "Art, music and contemporary creative experiences.",
     description:
       "Discover imagi.NATION, a creative platform associated with Hornbill Festival.",

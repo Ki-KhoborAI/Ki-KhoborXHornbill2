@@ -75,6 +75,11 @@ export function retrieveFromLocal(params: LocalRetrieveParams): RetrievalOutcome
     };
   }
 
+  // Offline JSON has no stalls / artist_lineup catalogues — avoid wrong KB hits.
+  if (intent === "FACTUAL_ARTIST_LINEUP" || intent === "FACTUAL_STALLS") {
+    return { kind: "no_match" };
+  }
+
   // 1. Tribe Aggregate Request
   if (intent === "FACTUAL_TRIBE_LIST") {
     const tribes = items.filter((it) => it.category === "tribe_profile");
