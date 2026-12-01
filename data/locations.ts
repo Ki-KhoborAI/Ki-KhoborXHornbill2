@@ -143,8 +143,10 @@ export const locations: Record<string, Location> = {
     ...createMorung("garo", "Garo"),
     image: "/images/morungs/garo.webp",
   },
-  // Uncollected photo — keep monochrome placeholder.
-  khiamniungan: createMorung("khiamniungan", "Khiamniungan"),
+  khiamniungan: {
+    ...createMorung("khiamniungan", "Khiamniungan"),
+    image: "/images/morungs/khiamniungan.webp",
+  },
   konyak: {
     ...createMorung("konyak", "Konyak"),
     image: "/images/morungs/konyak.webp",
@@ -202,7 +204,7 @@ export const locations: Record<string, Location> = {
     name: "International Morung",
     category: "HORNBILL FESTIVAL",
     description: "More information coming soon.",
-    image: null,
+    image: "/images/morungs/international.webp",
     availability: "coming-soon",
     verificationStatus: "not-started",
     reviewStatus: "not-started",
