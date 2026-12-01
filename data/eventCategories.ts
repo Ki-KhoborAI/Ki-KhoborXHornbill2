@@ -27,7 +27,7 @@ export const eventCategories: Record<EventCategorySlug, EventCategory> = {
     description:
       "Discover imagi.NATION, a creative platform associated with Hornbill Festival.",
     about:
-      "In 2024, imagi.NATION announced the third edition of IMAGISTAGE, scheduled at imagi.LAND in Kisama, focusing on contemporary art, music and creative expression. Details of the 2026 programme will be added as verified information becomes available.",
+      "imagi.NATION returns for Hornbill Festival 2026 at imagi.LAND, Kisama, with the EDM Stage lineup across 1–10 December. Use the schedule selector above for the verified day-by-day artist billings from the Ki-Khobor artist lineup catalogue.",
     suggestedQuestions: [
       "What information is available about Imagi Nation?",
       "Are Imagi Nation artist lineup details available?",

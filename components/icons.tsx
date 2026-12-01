@@ -134,3 +134,24 @@ export function IconEvents({
     </svg>
   );
 }
+
+/** Lucide-compatible chevron-down for compact selectors. */
+export function IconChevronDown({
+  className = "h-4 w-4",
+  strokeWidth = 2,
+}: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}

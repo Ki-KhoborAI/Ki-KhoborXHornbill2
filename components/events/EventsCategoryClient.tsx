@@ -3,16 +3,20 @@
 import Image from "next/image";
 import { useState } from "react";
 import type { EventCategory } from "../../data/eventCategories";
+import type { ImagiNationScheduleDay } from "../../data/imagiNationSchedule";
 import { IconArrowLeft } from "../icons";
 import KiKhoborConversation from "../KiKhoborConversation";
 import SiteHeader from "../SiteHeader";
+import ImagiScheduleSelector from "./ImagiScheduleSelector";
 
 const BOTTOM_NAV_HEIGHT = 64;
 
 export default function EventsCategoryClient({
   category,
+  imagiSchedule,
 }: {
   category: EventCategory;
+  imagiSchedule?: ImagiNationScheduleDay[];
 }) {
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -83,6 +87,10 @@ export default function EventsCategoryClient({
               </div>
             </div>
           </section>
+
+          {category.slug === "imagi-nation" ? (
+            <ImagiScheduleSelector schedule={imagiSchedule} />
+          ) : null}
 
           <section className="pt-6 sm:pt-8">
             <p className="text-[10px] uppercase tracking-[0.2em] text-white/40">
