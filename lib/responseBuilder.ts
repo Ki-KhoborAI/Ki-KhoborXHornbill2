@@ -490,6 +490,8 @@ export type ArtistLineupDoc = {
   artistName?: string;
   title?: string;
   artists?: string[];
+  billingType?: string;
+  billingAsOnPoster?: string;
   day?: string;
   dayNumber?: number;
   date?: string;
@@ -504,6 +506,7 @@ export type ArtistLineupDoc = {
   bio?: string;
   description?: string;
   notes?: string;
+  status?: string;
   recordType?:
     | "performance"
     | "artist_profile"
