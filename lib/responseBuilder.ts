@@ -1378,22 +1378,41 @@ export function formatHornbillMusicFestivalResponse(params: {
     }
   }
 
-  // Fallback master roster only when Music_Festival has no day lineup.
-  if (
+  // If a specific day was asked but Music_Festival has no day doc, do NOT dump
+  // the old undated master roster as "tonight/today" artists.
+  if (!wantsBuskingOnly && day != null && !hasMusicFestivalDay) {
+    if (musicDays.length > 0) {
+      const available = musicDays
+        .map((d) => d.dayNumber)
+        .filter((n): n is number => typeof n === "number")
+        .join(", ");
+      bullets.push(
+        `- Day ${day} main-stage lineup is not in Music_Festival yet. Verified days available: ${available || "none"}.`
+      );
+    } else if (wantsFullRoster && roster.length > 0) {
+      bullets.push(
+        `- Undated master roster only (${roster.length} acts) — not a Day ${day} billing:`
+      );
+      for (const name of roster.slice(0, rosterBudget)) {
+        bullets.push(`  · ${name}`);
+      }
+    }
+  } else if (
     !wantsBuskingOnly &&
+    day == null &&
     !hasMusicFestivalDay &&
     roster.length > 0 &&
     (wantsArtists || wantsFullRoster)
   ) {
     bullets.push(
-      `- Main-stage artists (${roster.length} verified on the Toyota Hornbill Music Festival roster):`
+      `- Main-stage artists (${roster.length} on the undated master roster):`
     );
     for (const name of roster.slice(0, rosterBudget)) {
       bullets.push(`  · ${name}`);
     }
     if (roster.length > rosterBudget) {
       bullets.push(
-        `  · …and ${roster.length - rosterBudget} more. Ask for the full master roster to see all names.`
+        `  · …and ${roster.length - rosterBudget} more. Ask for a specific day for the Music_Festival lineup.`
       );
     }
   }
