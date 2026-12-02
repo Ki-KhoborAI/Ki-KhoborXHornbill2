@@ -1,3 +1,5 @@
+import { parseHandbookDayFromQuery } from "./festivalHandbook";
+import { resolveFestivalRelativeDay } from "./festivalRelativeDay";
 import { GEMINI_MODEL, getGeminiClient } from "./gemini";
 import { usableKnowledgeText } from "./knowledgeQuality";
 import {
@@ -750,6 +752,44 @@ function artistSearchNames(artist: ArtistLineupDoc): string[] {
   return [...names];
 }
 
+const ARTIST_MATCH_STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "who",
+  "whos",
+  "who's",
+  "what",
+  "when",
+  "where",
+  "today",
+  "tonight",
+  "tomorrow",
+  "music",
+  "festival",
+  "hornbill",
+  "artist",
+  "artists",
+  "perform",
+  "performing",
+  "performer",
+  "performers",
+  "lineup",
+  "line",
+  "up",
+  "stage",
+  "edm",
+  "land",
+  "nation",
+  "imagi",
+  "kisama",
+  "booking",
+  "book",
+  "camp",
+  "camping",
+  "day",
+]);
+
 export function findMatchingArtist(
   artists: ArtistLineupDoc[],
   query: string
@@ -760,28 +800,41 @@ export function findMatchingArtist(
     .replace(/\bdeetdot\b/g, "deedot")
     .replace(/\bdee\s+dot\b/g, "deedot")
     .replace(/\bdj\s+quills\b/g, "quills");
+  const askingVenueBooking =
+    /tree\s*cabin|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin|camp(ing)?\s+(at|in|inside)|stay\s+at\s+imagi/i.test(
+      normalizedQ
+    );
 
   const scored = artists
     .map((artist) => {
+      if (artist.recordType === "venue_booking" && !askingVenueBooking) {
+        return { artist, score: 0 };
+      }
+
       const display = artistDisplayName(artist).toLowerCase();
       const slug = (artist.slug || "").toLowerCase();
       const names = artistSearchNames(artist);
       let score = 0;
 
-      if (display && normalizedQ.includes(display)) score += 100;
+      if (display && display.length >= 3 && normalizedQ.includes(display)) {
+        score += 100;
+      }
       for (const name of names) {
         if (name.length >= 3 && normalizedQ.includes(name)) score += 90;
         // Match individual tokens for collab billings / multi-word names
-        for (const part of name.split(/[\sx&+/]+/).filter((p) => p.length > 2)) {
+        for (const part of name
+          .split(/[\sx&+/]+/)
+          .filter((p) => p.length > 2 && !ARTIST_MATCH_STOPWORDS.has(p))) {
           if (normalizedQ.includes(part)) score += 40;
         }
       }
       if (slug && normalizedQ.includes(slug.replace(/-/g, " "))) score += 70;
       if (artist.recordType === "artist_profile" && score > 0) score += 50;
-      if (artist.bio || artist.profile?.summary) score += 10;
+      // Never let bio/summary alone invent a "match".
+      if (score > 0 && (artist.bio || artist.profile?.summary)) score += 10;
       return { artist, score };
     })
-    .filter((row) => row.score > 0)
+    .filter((row) => row.score >= 70)
     .sort((a, b) => b.score - a.score);
 
   return scored[0]?.artist ?? null;
@@ -924,17 +977,11 @@ function isImagiNationArtistDoc(artist: ArtistLineupDoc): boolean {
 }
 
 function parseImagiDayFromQuery(query: string): number | null {
-  const dayNum = query.match(/\bday\s*(\d{1,2})\b/i);
-  if (dayNum) {
-    const n = Number(dayNum[1]);
-    if (n >= 1 && n <= 10) return n;
-  }
-  const dec = query.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s*(dec|december)\b/i);
-  if (dec) {
-    const n = Number(dec[1]);
-    if (n >= 1 && n <= 10) return n;
-  }
-  return null;
+  // Request-time only (Ask API) — never import this path into prerendered pages.
+  return (
+    parseHandbookDayFromQuery(query) ??
+    resolveFestivalRelativeDay(query, new Date())
+  );
 }
 
 export function formatArtistLineupResponse(
@@ -955,9 +1002,12 @@ export function formatArtistLineupResponse(
   }
 
   const qLower = query.toLowerCase();
-  const wantsImagi = /imagi\.?\s*nation|imagi\.?\s*land|edm\s+stage/i.test(
-    qLower
-  );
+  const wantsImagi =
+    /\bimagi(?:\.?\s*nation|\.?\s*land)?\b|\bedm\s+stage\b/i.test(qLower);
+  const askingWhoIsPerforming =
+    /who'?s\s+(perf|berf|pref)?orming|whos\s+(perf|berf|pref)?orming|who\s+is\s+(perf|berf|pref)?orming|who\s+are\s+(the\s+)?(artists?|performers?)|(?:perf|berf|pref)orming\s+(today|tonight|tomorrow)|performers?\s+(today|tonight|tomorrow)|artists?\s+(today|tonight|tomorrow)|line\s*-?\s*ups?/i.test(
+      qLower
+    );
   const requestedDay = parseImagiDayFromQuery(query);
 
   // Prefer day performances for the schedule list.
@@ -982,7 +1032,18 @@ export function formatArtistLineupResponse(
             (!wantsImagi || isImagiNationArtistDoc(a))
         );
 
-  const sorted = [...pool].sort((a, b) => {
+  // "Who's performing" → artists only (not Children's Park / stage-hours rows).
+  const performerPool = askingWhoIsPerforming
+    ? pool.filter(
+        (a) =>
+          a.recordType === "performance" ||
+          (!a.recordType && Boolean(a.artistName || a.billingAsOnPoster))
+      )
+    : pool;
+  const effectivePool =
+    askingWhoIsPerforming && performerPool.length > 0 ? performerPool : pool;
+
+  const sorted = [...effectivePool].sort((a, b) => {
     const dayA = a.dayNumber ?? 999;
     const dayB = b.dayNumber ?? 999;
     if (dayA !== dayB) return dayA - dayB;
@@ -1007,6 +1068,61 @@ export function formatArtistLineupResponse(
       ? sorted.filter((artist) => artist.dayNumber === requestedDay)
       : sorted;
 
+  if (requestedDay != null && dayScoped.length === 0) {
+    return {
+      title: askingWhoIsPerforming
+        ? `Day ${requestedDay} Performers`
+        : `Day ${requestedDay} Lineup`,
+      category: "Artist Lineup",
+      answer: askingWhoIsPerforming
+        ? `I don't have verified artist billings for Day ${requestedDay} yet. Ask for another day (1–10) or the full imagi.NATION lineup.`
+        : `No verified lineup rows for Day ${requestedDay} yet. Ask for another day (1–10).`,
+      source: "Ki-Khobor artist lineup catalogue",
+      relatedItems: [],
+      dataSourceUsed: sourceProvider,
+    };
+  }
+
+  // Focused day card — artists for that day only (imagi when asked).
+  if (askingWhoIsPerforming && requestedDay != null) {
+    const bullets = dayScoped.slice(0, 8).map((artist) => {
+      const name =
+        artist.billingAsOnPoster || artistDisplayName(artist);
+      const bits = [
+        artist.time,
+        artist.stage || artist.venue || "EDM Stage",
+      ].filter(Boolean);
+      return `- ${name}${bits.length ? ` · ${bits.join(" · ")}` : ""}`;
+    });
+    const relative =
+      /\btoday\b/i.test(qLower)
+        ? "today"
+        : /\btonight\b/i.test(qLower)
+          ? "tonight"
+          : /\btomorrow\b/i.test(qLower)
+            ? "tomorrow"
+            : `Day ${requestedDay}`;
+    const scope = wantsImagi ? "imagi.NATION EDM Stage" : "artist lineup";
+    return {
+      title: wantsImagi
+        ? `imagi.NATION — Day ${requestedDay}`
+        : `Performers — Day ${requestedDay}`,
+      category: "Artist Lineup",
+      answer: [
+        `Verified ${scope} artists for ${relative} (Day ${requestedDay}, December ${requestedDay} 2026):`,
+        "",
+        ...bullets,
+      ].join("\n"),
+      source: "Ki-Khobor artist lineup catalogue",
+      relatedItems: dayScoped.slice(0, 4).map((artist) => ({
+        id: `artist-${artist.slug || artistDisplayName(artist)}`,
+        title: artistDisplayName(artist),
+        category: "artist_lineup",
+      })),
+      dataSourceUsed: sourceProvider,
+    };
+  }
+
   const byDay = new Map<number, ArtistLineupDoc[]>();
   for (const artist of dayScoped) {
     const day = artist.dayNumber ?? 0;
@@ -1028,10 +1144,12 @@ export function formatArtistLineupResponse(
     ? requestedDay != null
       ? `imagi.NATION Day ${requestedDay} has verified EDM Stage billings in the Ki-Khobor artist lineup.`
       : `imagi.NATION returns for Hornbill Festival 2026 with a verified EDM Stage lineup across Days ${dayNumbers[0] ?? 1}–${dayNumbers[dayNumbers.length - 1] ?? 10}.`
-    : `Here is a concise snapshot of the verified Hornbill Festival 2026 artist lineup (${sorted.length} performances).`;
+    : requestedDay != null
+      ? `Verified Hornbill Festival 2026 lineup for Day ${requestedDay}.`
+      : `Here is a concise snapshot of the verified Hornbill Festival 2026 artist lineup. Ask for today or a specific Day 1–10 for that night's artists only.`;
 
   const bullets: string[] = [];
-  if (wantsImagi) {
+  if (wantsImagi && requestedDay == null) {
     bullets.push(`- Venue: ${sampleVenue}`);
     bullets.push(`- Stage: ${sampleStage}`);
     if (sampleTime) bullets.push(`- Typical timing: ${sampleTime}`);
@@ -1046,7 +1164,7 @@ export function formatArtistLineupResponse(
     const names = rows
       .map((artist) => artist.billingAsOnPoster || artistDisplayName(artist))
       .filter(Boolean)
-      .slice(0, 4);
+      .slice(0, requestedDay != null ? 8 : 4);
     const time = rows.find((artist) => artist.time)?.time;
     const detail = [names.join(", "), time].filter(Boolean).join(" · ");
     if (detail) bullets.push(`- Day ${day}: ${detail}`);
@@ -1054,7 +1172,7 @@ export function formatArtistLineupResponse(
 
   if (includeMoreTip) {
     bullets.push(
-      `- More days: Ask for a specific Day 1–10 to see the full billing for that night.`
+      `- Tip: Ask “who’s performing today” or a specific Day 1–10 for that night only.`
     );
   }
 
@@ -1062,8 +1180,12 @@ export function formatArtistLineupResponse(
 
   return {
     title: wantsImagi
-      ? "imagi.NATION — EDM Stage Lineup"
-      : "Artist Lineup — Hornbill Festival 2026",
+      ? requestedDay != null
+        ? `imagi.NATION — Day ${requestedDay}`
+        : "imagi.NATION — EDM Stage Lineup"
+      : requestedDay != null
+        ? `Artist Lineup — Day ${requestedDay}`
+        : "Artist Lineup — Hornbill Festival 2026",
     category: "Artist Lineup",
     answer,
     source: "Ki-Khobor artist lineup catalogue",
@@ -1071,6 +1193,299 @@ export function formatArtistLineupResponse(
       id: `artist-${artist.slug || artistDisplayName(artist)}`,
       title: artistDisplayName(artist),
       category: "artist_lineup",
+    })),
+    dataSourceUsed: sourceProvider,
+  };
+}
+
+type MusicFestivalOverviewDoc = {
+  slug?: string;
+  title?: string;
+  venue?: string | null;
+  schedule?: string | null;
+  dates?: string | null;
+  lineup?: string[] | null;
+  notes?: string | null;
+  source?: string | null;
+  performances?: Array<{
+    day?: number;
+    date?: string;
+    artiste?: string;
+    district?: string;
+  }> | null;
+};
+
+function parseArtistsFromEnrichmentDescription(
+  description: string | null | undefined
+): string[] {
+  if (!description) return [];
+  const featuring = description.match(
+    /featuring\s+(.+?)(?:\.|$)/i
+  );
+  const raw = featuring?.[1] || "";
+  if (!raw) return [];
+  return raw
+    .split(/,|\band\b/i)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 1);
+}
+
+type MusicFestivalDayLineup = {
+  slug?: string;
+  title?: string;
+  dayNumber?: number;
+  dateLabel?: string;
+  theme?: string;
+  artists?: string[];
+  venue?: string | null;
+  time?: string | null;
+  timeAsOnPoster?: string | null;
+  source?: string | null;
+};
+
+/**
+ * Structured Hornbill Music Festival answer from `Music_Festival`
+ * (Unity Plaza day lineups). Separate from imagi.NATION EDM Stage.
+ */
+export function formatHornbillMusicFestivalResponse(params: {
+  query: string;
+  day: number | null;
+  toyota: MusicFestivalOverviewDoc | null;
+  busking: MusicFestivalOverviewDoc | null;
+  dayHighlight?: {
+    name?: string;
+    description?: string;
+    timeAsOnSheet?: string | null;
+    venue?: string | null;
+  } | null;
+  musicDay?: MusicFestivalDayLineup | null;
+  musicDays?: MusicFestivalDayLineup[];
+  sourceProvider?: "atlas" | "local";
+}): AssistantResponse {
+  const {
+    query,
+    day,
+    toyota,
+    busking,
+    dayHighlight = null,
+    musicDay = null,
+    musicDays = [],
+    sourceProvider = "atlas",
+  } = params;
+  const qLower = query.toLowerCase();
+  const wantsBuskingOnly = /busking|coca-?cola/i.test(qLower);
+  const wantsArtists =
+    /who'?s|whos|who\s+is|who\s+are|artist|perform|line\s*-?\s*up|roster/i.test(
+      qLower
+    );
+  const wantsFullRoster =
+    /full\s+line\s*-?up|master\s+roster|all\s+artists|complete\s+list/i.test(
+      qLower
+    );
+  const relativeLabel = /\btoday\b/i.test(qLower)
+    ? "today"
+    : /\btonight\b/i.test(qLower)
+      ? "tonight"
+      : /\btomorrow\b/i.test(qLower)
+        ? "tomorrow"
+        : day != null
+          ? `Day ${day}`
+          : null;
+
+  const buskingToday =
+    day != null
+      ? (busking?.performances || []).filter((p) => p.day === day)
+      : [];
+  const highlightArtists = parseArtistsFromEnrichmentDescription(
+    dayHighlight?.description
+  );
+  const dayArtists = (musicDay?.artists || []).filter(Boolean);
+  const hasMusicFestivalDay = dayArtists.length > 0;
+  const roster = (toyota?.lineup || []).filter(Boolean);
+  const rosterBudget = wantsFullRoster ? 24 : wantsArtists ? 16 : 10;
+
+  const bullets: string[] = [];
+
+  if (!wantsBuskingOnly) {
+    bullets.push(
+      `- Main stage: ${toyota?.title || "Toyota Hornbill Music Festival"}`
+    );
+    bullets.push(
+      `- Venue: ${musicDay?.venue || toyota?.venue || "Unity Plaza, Kisama"}`
+    );
+    bullets.push(
+      `- Timing: ${
+        musicDay?.time ||
+        musicDay?.timeAsOnPoster ||
+        toyota?.schedule ||
+        "5:00 PM onwards"
+      }`
+    );
+    if (musicDay?.theme) {
+      bullets.push(`- Theme: ${musicDay.theme}`);
+    }
+    if (musicDay?.dateLabel) {
+      bullets.push(`- Date: ${musicDay.dateLabel}`);
+    }
+  }
+
+  // Primary: day artists from Music_Festival collection.
+  if (!wantsBuskingOnly && hasMusicFestivalDay) {
+    bullets.push(
+      `- Artists ${relativeLabel ? `(${relativeLabel})` : `Day ${day}`}:`
+    );
+    for (const name of dayArtists) {
+      bullets.push(`  · ${name}`);
+    }
+  } else if (!wantsBuskingOnly && highlightArtists.length > 0) {
+    bullets.push(
+      `- ${dayHighlight?.name || `Day ${day} highlight`} (${dayHighlight?.timeAsOnSheet || "as scheduled"}):`
+    );
+    for (const name of highlightArtists.slice(0, 10)) {
+      bullets.push(`  · ${name}`);
+    }
+  } else if (
+    !wantsBuskingOnly &&
+    day == null &&
+    musicDays.length > 0 &&
+    (wantsArtists || wantsFullRoster)
+  ) {
+    for (const d of musicDays.slice(0, 5)) {
+      const names = (d.artists || []).slice(0, 6).join(", ");
+      if (!names) continue;
+      bullets.push(
+        `- Day ${d.dayNumber}${d.theme ? ` (${d.theme})` : ""}: ${names}${(d.artists || []).length > 6 ? "…" : ""}`
+      );
+    }
+  }
+
+  if (busking && (wantsBuskingOnly || (!hasMusicFestivalDay && day != null) || wantsBuskingOnly)) {
+    if (day != null && buskingToday.length > 0) {
+      bullets.push(
+        `- Coca-Cola Busking Zone (${relativeLabel || `Day ${day}`}):`
+      );
+      for (const act of buskingToday.slice(0, 8)) {
+        const who = act.artiste || "Artist TBA";
+        const where = act.district ? ` (${act.district})` : "";
+        bullets.push(`  · ${who}${where}`);
+      }
+    } else if (wantsBuskingOnly) {
+      bullets.push(
+        `- Coca-Cola Busking Zone: ${busking.venue || "Unity Plaza, Kisama"}`
+      );
+      bullets.push(`- Dates: ${busking.dates || "2–10 Dec 2026"}`);
+      bullets.push(`- Tip: Ask for today or a Day 2–10 busking list.`);
+    }
+  }
+
+  // Fallback master roster only when Music_Festival has no day lineup.
+  if (
+    !wantsBuskingOnly &&
+    !hasMusicFestivalDay &&
+    roster.length > 0 &&
+    (wantsArtists || wantsFullRoster)
+  ) {
+    bullets.push(
+      `- Main-stage artists (${roster.length} verified on the Toyota Hornbill Music Festival roster):`
+    );
+    for (const name of roster.slice(0, rosterBudget)) {
+      bullets.push(`  · ${name}`);
+    }
+    if (roster.length > rosterBudget) {
+      bullets.push(
+        `  · …and ${roster.length - rosterBudget} more. Ask for the full master roster to see all names.`
+      );
+    }
+  }
+
+  if (bullets.length === 0) {
+    bullets.push(
+      "- Verified Hornbill Music Festival details are not available in the catalogue yet."
+    );
+  }
+
+  const titleDay =
+    day != null ? ` — Day ${day}` : relativeLabel ? ` — ${relativeLabel}` : "";
+  const intro = wantsBuskingOnly
+    ? `Coca-Cola Busking Zone${titleDay} (Hornbill Music Festival, Unity Plaza).`
+    : `Hornbill Music Festival${titleDay} at Unity Plaza, Kisama — separate from imagi.NATION EDM Stage.`;
+
+  return {
+    title: wantsBuskingOnly
+      ? `Busking Zone${titleDay}`
+      : `Hornbill Music Festival${titleDay}`,
+    category: "Hornbill Music Festival",
+    answer: [intro, "", ...bullets.slice(0, 28)].join("\n"),
+    source:
+      musicDay?.source ||
+      toyota?.source ||
+      busking?.source ||
+      "Music_Festival catalogue",
+    relatedItems: [
+      musicDay
+        ? {
+            id: `mf-day-${musicDay.slug || musicDay.dayNumber}`,
+            title: musicDay.title || `Day ${musicDay.dayNumber}`,
+            category: "music_festival",
+          }
+        : null,
+      toyota
+        ? {
+            id: `mf-${toyota.slug || "toyota"}`,
+            title: toyota.title || "Toyota Hornbill Music Festival",
+            category: "music_festival",
+          }
+        : null,
+    ].filter(Boolean) as Array<{ id: string; title: string; category: string }>,
+    dataSourceUsed: sourceProvider,
+  };
+}
+
+export function formatFestivalPartnersResponse(
+  partners: Array<{
+    title?: string;
+    name?: string;
+    slug?: string;
+    content?: string;
+    attributes?: Record<string, unknown>;
+  }>,
+  sourceProvider: "atlas" | "local" = "atlas"
+): AssistantResponse {
+  const names = partners
+    .map((p) => (p.title || p.name || p.slug || "").trim())
+    .filter(Boolean);
+  const unique = [...new Set(names)];
+  if (unique.length === 0) {
+    return {
+      title: "Festival Partners",
+      category: "Partners",
+      answer:
+        "I don't have a verified partner list published in the Ki-Khobor catalogue yet.",
+      source: "Hornbill Festival 2026 information catalogue",
+      relatedItems: [],
+      dataSourceUsed: sourceProvider,
+    };
+  }
+
+  const bullets = unique.slice(0, 14).map((name) => `- ${name}`);
+  const more =
+    unique.length > 14
+      ? `\n- …and ${unique.length - 14} more verified partners.`
+      : "";
+
+  return {
+    title: "Festival Partners",
+    category: "Partners",
+    answer: [
+      "Verified Hornbill Festival 2026 partners / sponsors:",
+      "",
+      ...bullets,
+    ].join("\n") + more,
+    source: "Hornbill Festival 2026 information catalogue",
+    relatedItems: partners.slice(0, 4).map((p) => ({
+      id: `partner-${p.slug || p.title || p.name}`,
+      title: p.title || p.name || p.slug || "Partner",
+      category: "festival_partner",
     })),
     dataSourceUsed: sourceProvider,
   };
@@ -1156,7 +1571,9 @@ export function formatHandbookScheduleResponse(params: {
       qLower
     );
   const wantsCultural =
-    /cultural\s+connect|cultural\s+troupe|cultural\s+programme/i.test(qLower);
+    /cultural\s+connect|cultural\s+troupe|cultural\s+programme|cultural\s+performances?/i.test(
+      qLower
+    );
   const wantsMithun = /mithun|porba/i.test(qLower);
   const wantsOpening = /opening\s+ceremony/i.test(qLower);
   const wantsClosing = /closing\s+ceremony/i.test(qLower);
@@ -1235,7 +1652,17 @@ export function formatHandbookScheduleResponse(params: {
         ? list[0]?.dateLabel || `Day ${day} — December ${day}, 2026`
         : "Hornbill Festival 2026 programme";
 
-  const lines = list.slice(0, 18).map((doc) => {
+  const culturalFocused = /cultural\s+performances?/i.test(qLower)
+    ? list.filter((e) =>
+        /cultural|troupe|performance|dance|music|folk|connect/i.test(
+          `${e.name || ""} ${e.eventCategory || ""}`
+        )
+      )
+    : [];
+  const displayList =
+    culturalFocused.length > 0 ? culturalFocused : list;
+  const lineBudget = day ? 10 : 8;
+  const lines = displayList.slice(0, lineBudget).map((doc) => {
     const time =
       doc.timeAsOnSheet ||
       (() => {
@@ -1252,8 +1679,8 @@ export function formatHandbookScheduleResponse(params: {
   });
 
   const more =
-    list.length > 18
-      ? `\n\n…and ${list.length - 18} more events in the verified handbook schedule.`
+    displayList.length > lineBudget
+      ? `\n\n…and ${displayList.length - lineBudget} more. Ask a narrower question (e.g. competitions or a specific venue) for a shorter list.`
       : "";
 
   return {

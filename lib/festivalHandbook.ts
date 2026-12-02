@@ -65,7 +65,11 @@ const DAY_WORD_TO_NUM: Record<string, number> = {
   tenth: 10,
 };
 
-/** Parse Hornbill day 1–10 from natural language. */
+/**
+ * Parse Hornbill day 1–10 from natural language (Day N / Dec N).
+ * Today/tonight/tomorrow live in `festivalRelativeDay.ts` so this module stays
+ * free of `new Date()` for Cache Components prerender (home page).
+ */
 export function parseHandbookDayFromQuery(query: string): FestivalDayNumber | null {
   const lower = query.toLowerCase();
   const dayNum = lower.match(/\bday\s*(\d{1,2})\b/i);
