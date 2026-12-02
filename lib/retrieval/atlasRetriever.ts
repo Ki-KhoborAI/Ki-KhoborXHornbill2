@@ -6,12 +6,15 @@ import {
   type HandbookOverviewDoc,
   type HandbookScheduleEventDoc,
 } from "../festivalHandbook";
+import { resolveFestivalRelativeDay } from "../festivalRelativeDay";
 import {
   detectTribeSubCategory,
   findMatchingArtist,
   findMatchingStall,
   formatArtistDetailResponse,
   formatArtistLineupResponse,
+  formatFestivalPartnersResponse,
+  formatHornbillMusicFestivalResponse,
   formatHandbookScheduleResponse,
   formatMultiTribeResponse,
   formatStallDetailResponse,
@@ -36,6 +39,8 @@ import { evaluateRetrievalRelevance } from "./relevanceEvaluator";
 /** New festival catalogue collections (not on the tribes/knowledge publish workflow yet). */
 const STALLS_COLLECTION = "stalls_information";
 const ARTIST_LINEUP_COLLECTION = "artist_lineup";
+/** Day-by-day Hornbill Music Festival (Unity Plaza) — separate from imagi `artist_lineup`. */
+const MUSIC_FESTIVAL_COLLECTION = "Music_Festival";
 /** Additional verified festival partners / events / lineups / stalls from ingestion audit. */
 const HORNBILL_INFORMATION_COLLECTION = "hornbill_information";
 
@@ -103,14 +108,18 @@ type HornbillInformationDoc = {
   venue?: string | null;
   dates?: string | null;
   timeAsOnSheet?: string | null;
+  day?: number;
   origin?: string | null;
   event?: string | null;
   products?: string | string[] | null;
   lineup?: string[] | null;
+  schedule?: string | null;
+  notes?: string | null;
   performances?: Array<{
     artiste?: string;
     district?: string;
     day?: number;
+    date?: string;
   }> | null;
   contacts?: string[] | null;
   contact?: Record<string, unknown> | null;
@@ -586,6 +595,115 @@ function scoreKnowledgeItem(
   return score;
 }
 
+type MusicFestivalDayDoc = {
+  slug?: string;
+  title?: string;
+  dayNumber?: number;
+  dateLabel?: string;
+  theme?: string;
+  artists?: string[];
+  venue?: string | null;
+  time?: string | null;
+  timeAsOnPoster?: string | null;
+  source?: string | null;
+  brand?: string | null;
+};
+
+async function loadHornbillMusicFestivalBundle(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  hornbillInfoCol: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  musicFestivalCol: any,
+  day: number | null
+): Promise<{
+  toyota: HornbillInformationDoc | null;
+  busking: HornbillInformationDoc | null;
+  dayHighlight: {
+    name?: string;
+    description?: string;
+    timeAsOnSheet?: string | null;
+    venue?: string | null;
+  } | null;
+  musicDay: MusicFestivalDayDoc | null;
+  musicDays: MusicFestivalDayDoc[];
+}> {
+  // Primary: day-scoped Unity Plaza lineup from Music_Festival.
+  const musicDays = (await musicFestivalCol
+    .find({
+      ...CATALOG_VISIBLE_FILTER,
+      recordType: "music_festival_day",
+    })
+    .sort({ dayNumber: 1 })
+    .toArray()) as MusicFestivalDayDoc[];
+  const musicDay =
+    day != null
+      ? musicDays.find((d) => d.dayNumber === day) ||
+        ((await musicFestivalCol.findOne({
+          ...CATALOG_VISIBLE_FILTER,
+          recordType: "music_festival_day",
+          dayNumber: day,
+        })) as MusicFestivalDayDoc | null)
+      : null;
+  const musicOverview = (await musicFestivalCol.findOne({
+    ...CATALOG_VISIBLE_FILTER,
+    recordType: "music_festival_overview",
+  })) as (MusicFestivalDayDoc & {
+    title?: string;
+    time?: string;
+    timeAsOnPoster?: string;
+    venue?: string;
+    source?: string;
+  }) | null;
+
+  // Supplemental: HI Toyota overview + Coca-Cola busking (not imagi).
+  const hiArtistDocs = (await hornbillInfoCol
+    .find({
+      ...CATALOG_VISIBLE_FILTER,
+      recordType: {
+        $in: ["artist_lineup_overview", "artist_profile"],
+      },
+    })
+    .toArray()) as HornbillInformationDoc[];
+  const toyotaHi =
+    hiArtistDocs.find((d) =>
+      /toyota-hornbill-music-festival|toyota\s+hornbill\s+music/i.test(
+        `${d.slug || ""} ${d.title || ""}`
+      )
+    ) || null;
+  const busking =
+    hiArtistDocs.find((d) =>
+      /busking|coca-?cola/i.test(`${d.slug || ""} ${d.title || ""}`)
+    ) || null;
+
+  // Prefer Music_Festival overview for venue/timing metadata when present.
+  const toyota: HornbillInformationDoc | null = musicOverview
+    ? {
+        slug: (musicOverview as { slug?: string }).slug,
+        title:
+          musicOverview.title ||
+          toyotaHi?.title ||
+          "Toyota Hornbill Music Festival",
+        venue: musicOverview.venue || toyotaHi?.venue || null,
+        schedule:
+          musicOverview.time ||
+          musicOverview.timeAsOnPoster ||
+          toyotaHi?.schedule ||
+          "5:00 PM onwards",
+        lineup: toyotaHi?.lineup || null,
+        source: musicOverview.source || toyotaHi?.source || null,
+        recordType: "artist_lineup_overview",
+      }
+    : toyotaHi;
+
+  return {
+    toyota,
+    busking,
+    dayHighlight: null,
+    musicDay: musicDay || null,
+    musicDays,
+  };
+}
+
 export async function retrieveFromAtlas(params: RetrieveParams): Promise<RetrievalOutcome> {
   const { query, intent, tribeSlug, activeLocationId, activeTribe } = params;
   const qLower = query.toLowerCase().trim();
@@ -599,6 +717,7 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
   const kiCol = db.collection("knowledge_items");
   const stallsCol = db.collection(STALLS_COLLECTION);
   const artistCol = db.collection(ARTIST_LINEUP_COLLECTION);
+  const musicFestivalCol = db.collection(MUSIC_FESTIVAL_COLLECTION);
   const handbookCol = db.collection(HORNBILL_HANDBOOK_COLLECTION);
   const hornbillInfoCol = db.collection(HORNBILL_INFORMATION_COLLECTION);
 
@@ -696,30 +815,34 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
     }
   }
 
-  // 0b. Artist lineup catalogue (`artist_lineup`) — imagi.NATION / EDM Stage
+  // 0b. Artists / music — Hornbill Music Festival (HI) vs imagi.NATION (artist_lineup)
   if (intent === "FACTUAL_ARTIST_LINEUP") {
     const artists = (await artistCol
       .find(CATALOG_VISIBLE_FILTER)
       .sort({ dayNumber: 1, artistName: 1, name: 1, title: 1 })
       .toArray()) as ArtistLineupDoc[];
     const matched = findMatchingArtist(artists, qLower);
+    // Bare "imagi" counts — visitors rarely say imagi.NATION / imagi.LAND.
     const askingImagi =
-      /imagi\.?\s*nation|imagi\.?\s*land|edm\s+stage/i.test(qLower);
-    const askingSchedule =
-      (askingImagi ||
-        /line\s*-?\s*up|all\s+artists|who\s+is\s+performing|performers?|information\s+(is\s+)?available|artist\s+line\s*-?\s*up\s+details?/i.test(
-          qLower
-        )) &&
-      !/tree\s*cabin|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin|camp(ing)?/i.test(
+      /\bimagi(?:\.?\s*nation|\.?\s*land)?\b|\bedm\s+stage\b/i.test(qLower);
+    const askingMusicFestival =
+      /music\s+festival|toyota|busking|coca-?cola|unity\s+plaza|tanishq|monika\s+starling/i.test(
+        qLower
+      ) && !askingImagi;
+    const askingPerformers =
+      /who'?s\s+(perf|berf|pref)?orming|whos\s+(perf|berf|pref)?orming|who\s+is\s+(perf|berf|pref)?orming|who\s+are\s+(the\s+)?(artists?|performers?)|(?:perf|berf|pref)orming\s+(today|tonight|tomorrow)|performers?\s+(today|tonight|tomorrow)|artists?\s+(today|tonight|tomorrow)|line\s*-?\s*up|all\s+artists|performers?|artist\s+line\s*-?\s*up/i.test(
         qLower
       );
     const askingCampOrStay =
       /camp(ing)?|tree\s*cabin|cabin\s+booking|stay\s+at\s+imagi|accommodation/i.test(
         qLower
       ) && !/blood\s+donation/i.test(qLower);
+    const day =
+      parseHandbookDayFromQuery(query) ??
+      resolveFestivalRelativeDay(query, new Date());
 
-    // Camping / stay at imagi → Tree Cabin booking (verified stay option at Kisama)
-    if (askingCampOrStay) {
+    // Camping / stay at imagi → Tree Cabin booking
+    if (askingCampOrStay && !askingPerformers && !askingMusicFestival) {
       const cabin =
         artists.find((a) => a.recordType === "venue_booking") ||
         artists.find((a) =>
@@ -735,31 +858,18 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
       }
     }
 
-    if (matched?.recordType === "venue_booking" && !askingSchedule) {
-      return {
-        kind: "structured_response",
-        response: formatVenueBookingResponse(matched, "atlas"),
-      };
-    }
+    // Named imagi artist profile (e.g. "tell me about Quills") — only when not a
+    // generic "who's performing" / music-festival question.
     if (
       matched &&
       matched.recordType !== "venue_booking" &&
-      !askingImagi &&
+      askingImagi === false &&
+      !askingPerformers &&
+      !askingMusicFestival &&
       (matched.bio ||
         matched.profile ||
         matched.recordType === "artist_profile" ||
-        /who\s+is|tell\s+me\s+about|details?\s+about|profile|bio/i.test(qLower))
-    ) {
-      return {
-        kind: "structured_response",
-        response: formatArtistDetailResponse(matched, "atlas"),
-      };
-    }
-    if (
-      matched &&
-      matched.recordType !== "venue_booking" &&
-      matched.artistName &&
-      !askingSchedule
+        matched.artistName)
     ) {
       return {
         kind: "structured_response",
@@ -767,38 +877,58 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
       };
     }
 
-    // Toyota / Coca-Cola / Busking live only in hornbill_information
-    const wantsHiArtistCatalogue =
-      /toyota|coca-?cola|busking|monika|tanishq|music\s+festival/i.test(qLower) &&
-      !/imagination|imagi\s*nation|deedot|quills/i.test(qLower);
-    if (wantsHiArtistCatalogue) {
-      const hiArtistDocs = (await hornbillInfoCol
-        .find({
-          ...CATALOG_VISIBLE_FILTER,
-          recordType: {
-            $in: ["artist_lineup_overview", "artist_profile"],
-          },
-        })
-        .toArray()) as HornbillInformationDoc[];
-      const hiArtistMatch = findMatchingHornbillInfoDoc(hiArtistDocs, qLower);
-      const docsToUse = hiArtistMatch ? [hiArtistMatch.doc] : hiArtistDocs;
-      const records: RetrievedRecord[] = docsToUse
-        .map(hornbillInfoToKnowledgeDoc)
-        .filter((d): d is AtlasKnowledgeDoc => Boolean(d?.content))
-        .slice(0, 4)
-        .map((d) => ({
-          id: d.slug || String(d._id),
-          title: d.title,
-          category: d.category || "Artists",
-          content: d.content || "",
-          attributes: d.attributes || {},
-          source: d.source || "Hornbill Festival 2026 information catalogue",
-        }));
-      if (records.length > 0) {
-        return { kind: "records", records, primaryScore: 200 };
+    // imagi.NATION / EDM Stage only when explicitly asked.
+    if (askingImagi) {
+      if (matched?.recordType === "venue_booking" && askingCampOrStay) {
+        return {
+          kind: "structured_response",
+          response: formatVenueBookingResponse(matched, "atlas"),
+        };
       }
+      if (
+        matched &&
+        matched.recordType !== "venue_booking" &&
+        !askingPerformers &&
+        (matched.bio ||
+          matched.profile ||
+          matched.recordType === "artist_profile" ||
+          matched.artistName)
+      ) {
+        return {
+          kind: "structured_response",
+          response: formatArtistDetailResponse(matched, "atlas"),
+        };
+      }
+      return {
+        kind: "structured_response",
+        response: formatArtistLineupResponse(artists, "atlas", query),
+      };
     }
 
+    // Default performer / music-festival path → Music_Festival (not imagi).
+    const { toyota, busking, dayHighlight, musicDay, musicDays } =
+      await loadHornbillMusicFestivalBundle(
+        hornbillInfoCol,
+        musicFestivalCol,
+        day
+      );
+
+    if (toyota || busking || musicDay || musicDays.length > 0) {
+      return {
+        kind: "structured_response",
+        response: formatHornbillMusicFestivalResponse({
+          query,
+          day,
+          toyota,
+          busking,
+          dayHighlight,
+          musicDay,
+          musicDays,
+        }),
+      };
+    }
+
+    // Fallback: only if HI music docs missing.
     return {
       kind: "structured_response",
       response: formatArtistLineupResponse(artists, "atlas", query),
@@ -915,11 +1045,133 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
     };
   }
 
+  // 2a0. Traditional pottery location — handbook venue, not handicrafts KB
+  if (
+    /\bpotter(y|ies)?\b/i.test(qLower) &&
+    /\b(where|location|venue|happening|held|taking\s+place|exact(?:ly)?)\b/i.test(
+      qLower
+    )
+  ) {
+    const potteryDay =
+      parseHandbookDayFromQuery(query) ??
+      resolveFestivalRelativeDay(query, new Date());
+    const potteryFilter: Record<string, unknown> = {
+      recordType: "festival_schedule_event",
+      status: { $ne: "archived" },
+      name: /potter/i,
+    };
+    if (potteryDay) potteryFilter.day = potteryDay;
+    const potteryEvents = (await handbookCol
+      .find(potteryFilter)
+      .sort({ day: 1, start: 1 })
+      .limit(8)
+      .toArray()) as HandbookScheduleEventDoc[];
+    if (potteryEvents.length > 0) {
+      const sample = potteryEvents[0];
+      const timing = sample.timeAsOnSheet || "10:00 AM onwards";
+      const venue = sample.venue || "The Naga Heritage Village, Kisama";
+      const dayNote =
+        potteryDay != null
+          ? `Day ${potteryDay}`
+          : `Days ${(
+              [
+                ...new Set(
+                  potteryEvents
+                    .map((e) => e.day)
+                    .filter((d): d is number => typeof d === "number")
+                ),
+              ] as number[]
+            )
+              .slice(0, 8)
+              .join(", ")}`;
+      return {
+        kind: "structured_response",
+        response: {
+          title: "Traditional Pottery",
+          category: "Festival Schedule",
+          answer: [
+            "Traditional Pottery (Traditional Pottery Club) during Hornbill Festival 2026:",
+            "",
+            `- Venue: ${venue}`,
+            `- Timing: ${timing}`,
+            `- When: ${dayNote}`,
+          ].join("\n"),
+          source: "Hornbill Festival Handbook 2026",
+          relatedItems: [
+            {
+              id: `pottery-${sample.slug || sample.id || sample.day}`,
+              title: sample.name || "Traditional Pottery",
+              category: "festival_schedule_event",
+            },
+          ],
+          dataSourceUsed: "atlas",
+        },
+      };
+    }
+  }
+
+  // 2a. Festival partners / sponsors — short structured list only
+  if (
+    intent === "FACTUAL_KNOWLEDGE" &&
+    /\b(partners?|sponsors?|co-?presenters?)\b/i.test(qLower)
+  ) {
+    const partners = await hornbillInfoCol
+      .find({
+        ...CATALOG_VISIBLE_FILTER,
+        recordType: "festival_partner",
+      })
+      .project({ title: 1, name: 1, slug: 1, content: 1, attributes: 1 })
+      .sort({ title: 1 })
+      .limit(24)
+      .toArray();
+    if (partners.length > 0) {
+      return {
+        kind: "structured_response",
+        response: formatFestivalPartnersResponse(partners, "atlas"),
+      };
+    }
+  }
+
   // 2b. Hornbill Handbook 2026 — day schedule, competitions, Cultural Connect
   if (intent === "FACTUAL_SCHEDULE" || intent === "FACTUAL_DATES") {
-    let day = parseHandbookDayFromQuery(query);
+    // Music-festival schedule must not fall through to the full handbook dump.
+    if (
+      /music\s+festival|toyota\s+hornbill|busking|coca-?cola\s+busking/i.test(
+        qLower
+      )
+    ) {
+      const mfDay =
+        parseHandbookDayFromQuery(query) ??
+        resolveFestivalRelativeDay(query, new Date());
+      const { toyota, busking, dayHighlight, musicDay, musicDays } =
+        await loadHornbillMusicFestivalBundle(
+          hornbillInfoCol,
+          musicFestivalCol,
+          mfDay
+        );
+      if (toyota || busking || musicDay || musicDays.length > 0) {
+        return {
+          kind: "structured_response",
+          response: formatHornbillMusicFestivalResponse({
+            query,
+            day: mfDay,
+            toyota,
+            busking,
+            dayHighlight,
+            musicDay,
+            musicDays,
+          }),
+        };
+      }
+    }
+
+    let day =
+      parseHandbookDayFromQuery(query) ??
+      resolveFestivalRelativeDay(query, new Date());
     const wantsCultural =
-      /cultural\s+connect|cultural\s+troupe|cultural\s+programme/i.test(qLower);
+      /cultural\s+connect|cultural\s+troupe|cultural\s+programme|cultural\s+performances?/i.test(
+        qLower
+      );
     const wantsMithun = /mithun|porba/i.test(qLower);
     const wantsOpening = /opening\s+ceremony/i.test(qLower);
     const wantsClosing = /closing\s+ceremony/i.test(qLower);
@@ -927,6 +1179,32 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
     // Opening / closing ceremony → Day 1 / Day 10 by default.
     if (wantsOpening && !day) day = 1;
     if (wantsClosing && !day) day = 10;
+
+    // Bare schedule with no day → ask which day (avoid dumping the whole handbook).
+    if (
+      intent === "FACTUAL_SCHEDULE" &&
+      !day &&
+      !wantsCultural &&
+      !wantsMithun &&
+      !wantsOpening &&
+      !wantsClosing &&
+      !/competition|championship/i.test(qLower)
+    ) {
+      return {
+        kind: "structured_response",
+        response: {
+          title: "Festival Schedule",
+          category: "Festival Schedule",
+          answer:
+            "Which day do you need?\n\n" +
+            "- Ask for today / tonight, or Day 1–10 (1–10 December 2026)\n" +
+            "- Or ask for competitions, Cultural Connect, opening / closing ceremony",
+          source: "Hornbill Festival Handbook 2026",
+          relatedItems: [],
+          dataSourceUsed: "atlas",
+        },
+      };
+    }
 
     const overview = wantsCultural
       ? ((await handbookCol.findOne({
