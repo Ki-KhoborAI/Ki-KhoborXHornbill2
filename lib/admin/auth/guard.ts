@@ -25,6 +25,16 @@ function unavailableResponse(): NextResponse {
   );
 }
 
+/** Next.js control-flow signal when a route must leave static prerender. */
+function isPrerenderInterruptedError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "digest" in error &&
+    (error as { digest?: unknown }).digest === "NEXT_PRERENDER_INTERRUPTED"
+  );
+}
+
 /**
  * Verify the admin session cookie on a protected API request.
  * Call this before any MongoDB access on admin routes.
@@ -47,6 +57,10 @@ export async function requireAdminSession(
 
     return session;
   } catch (error) {
+    // Must rethrow so Next can mark the route dynamic instead of logging a fake auth failure.
+    if (isPrerenderInterruptedError(error)) {
+      throw error;
+    }
     if (error instanceof AdminAuthConfigError) {
       console.error("[AdminAuth] Config error:", error.message);
       return unavailableResponse();
