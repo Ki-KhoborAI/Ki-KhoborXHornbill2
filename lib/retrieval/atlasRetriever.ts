@@ -14,8 +14,10 @@ import {
   formatArtistDetailResponse,
   formatArtistLineupResponse,
   formatFestivalPartnersResponse,
+  formatHeliTaxiResponse,
   formatHornbillMusicFestivalResponse,
   formatHandbookScheduleResponse,
+  formatTicketsInformationResponse,
   formatMultiTribeResponse,
   formatStallDetailResponse,
   formatStallListResponse,
@@ -24,7 +26,11 @@ import {
   formatTribeAggregateResponse,
   formatTribeResponse,
   type ArtistLineupDoc,
+  type HeliOverviewDoc,
+  type HeliServiceDoc,
   type StallCatalogDoc,
+  type TicketBookingLinksDoc,
+  type TicketTypeDoc,
 } from "../responseBuilder";
 import { festivalDateContextScoreAdjustment } from "../knowledgeQuality";
 import { detectAllTribeSlugs } from "../tribesData";
@@ -41,6 +47,10 @@ const STALLS_COLLECTION = "stalls_information";
 const ARTIST_LINEUP_COLLECTION = "artist_lineup";
 /** Day-by-day Hornbill Music Festival (Unity Plaza) — separate from imagi `artist_lineup`. */
 const MUSIC_FESTIVAL_COLLECTION = "Music_Festival";
+/** AHIBI / HeliTaxii helicopter services (prod catalogue). */
+const HELI_TAXI_COLLECTION = "Aihibi_Heli_Taxi";
+/** Hornbill Festival + Music Festival ticket types and booking URLs. */
+const TICKETS_COLLECTION = "Tickets_information";
 /** Additional verified festival partners / events / lineups / stalls from ingestion audit. */
 const HORNBILL_INFORMATION_COLLECTION = "hornbill_information";
 
@@ -718,6 +728,8 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
   const stallsCol = db.collection(STALLS_COLLECTION);
   const artistCol = db.collection(ARTIST_LINEUP_COLLECTION);
   const musicFestivalCol = db.collection(MUSIC_FESTIVAL_COLLECTION);
+  const heliTaxiCol = db.collection(HELI_TAXI_COLLECTION);
+  const ticketsCol = db.collection(TICKETS_COLLECTION);
   const handbookCol = db.collection(HORNBILL_HANDBOOK_COLLECTION);
   const hornbillInfoCol = db.collection(HORNBILL_INFORMATION_COLLECTION);
 
@@ -739,6 +751,70 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
     return {
       kind: "structured_response",
       response: formatTribeComparisonDeclinedResponse(ordered, "atlas"),
+    };
+  }
+
+  // 0-tickets. Tickets_information — before artist lineup / music festival.
+  // Catch by query so "music festival tickets" never returns performer cards.
+  // Reads ONLY Tickets_information (no join to Music_Festival / artist_lineup).
+  if (
+    /\b(tickets?|general\s+pass|music\s+fest(?:ival)?\s+(?:tickets?|pass)|festival\s+(?:tickets?|pass)|entry\s+(?:pass|ticket)|ticket\s+(?:price|cost|fare|types?|validity|difference)|book(?:ing)?\s+(?:a\s+)?(?:ticket|pass)|where\s+(?:to\s+)?(?:buy|book)\s+tickets?|₹\s?150|₹\s?200|rs\.?\s*150|rs\.?\s*200)\b/i.test(
+      qLower
+    ) &&
+    !/tree\s*cabin|cabin\s+booking|camp(ing)?/i.test(qLower)
+  ) {
+    const ticketTypes = (await ticketsCol
+      .find({
+        ...CATALOG_VISIBLE_FILTER,
+        recordType: "ticket_type",
+      })
+      .toArray()) as TicketTypeDoc[];
+    const bookingLinks = (await ticketsCol.findOne({
+      ...CATALOG_VISIBLE_FILTER,
+      recordType: "ticket_booking_links",
+    })) as TicketBookingLinksDoc | null;
+    // Always short-circuit ticket queries here — never fall through to
+    // Music_Festival / artist_lineup / knowledge when the catalogue is empty.
+    return {
+      kind: "structured_response",
+      response: formatTicketsInformationResponse({
+        query,
+        ticketTypes,
+        bookingLinks,
+      }),
+    };
+  }
+
+  // 0-heli. Aihibi_Heli_Taxi — helicopter shuttle / joyrides only.
+  // Reads ONLY Aihibi_Heli_Taxi (no join to tickets / music / imagi).
+  if (
+    /\b(helicopters?|heli\s*-?\s*taxi+i?|helitaxii|thumby(?:\s+aviation)?|joyrides?|dzukou\s+(?:valley\s+)?(?:by\s+sky|joyride)|kohima\s+by\s+sky|(?:dimapur|kohima).{0,24}(?:shuttle|heli|helicopter)|(?:shuttle).{0,24}(?:dimapur|kohima)|heli\s+services?)\b/i.test(
+      qLower
+    )
+  ) {
+    const services = (await heliTaxiCol
+      .find({
+        ...CATALOG_VISIBLE_FILTER,
+        recordType: "heli_service",
+      })
+      .toArray()) as HeliServiceDoc[];
+    const overview = (await heliTaxiCol.findOne({
+      ...CATALOG_VISIBLE_FILTER,
+      recordType: "heli_overview",
+    })) as HeliOverviewDoc | null;
+    const contactDoc = (await heliTaxiCol.findOne({
+      ...CATALOG_VISIBLE_FILTER,
+      recordType: "heli_contact",
+    })) as HeliServiceDoc | null;
+    // Always short-circuit heli queries — never fall through to music/imagi/tickets.
+    return {
+      kind: "structured_response",
+      response: formatHeliTaxiResponse({
+        query,
+        overview,
+        services,
+        contact: contactDoc?.contact || overview?.contact || null,
+      }),
     };
   }
 

@@ -1460,6 +1460,255 @@ export function formatHornbillMusicFestivalResponse(params: {
   };
 }
 
+export type TicketTypeDoc = {
+  slug?: string;
+  ticketKey?: string;
+  title?: string;
+  eventName?: string;
+  eventKind?: string;
+  fareInr?: number;
+  fareLabel?: string;
+  venue?: string;
+  validity?: string;
+  validDatesLabel?: string;
+  timing?: string;
+  description?: string;
+  bookingUrl?: string;
+  bookingLabel?: string;
+  source?: string | null;
+};
+
+export type TicketBookingLinksDoc = {
+  links?: Array<{
+    eventKind?: string;
+    label?: string;
+    url?: string;
+    fareInr?: number;
+  }>;
+  source?: string | null;
+};
+
+/** Tickets_information — keep Festival vs Music Festival URLs separate. */
+export function formatTicketsInformationResponse(params: {
+  query: string;
+  ticketTypes: TicketTypeDoc[];
+  bookingLinks?: TicketBookingLinksDoc | null;
+  sourceProvider?: "atlas" | "local";
+}): AssistantResponse {
+  const {
+    query,
+    ticketTypes,
+    bookingLinks = null,
+    sourceProvider = "atlas",
+  } = params;
+  const qLower = query.toLowerCase();
+  const wantsMusic =
+    /music\s+fest|₹\s?200|rs\.?\s*200|main\s+arena|5\s*:\s*00\s*pm|5\s*pm/i.test(
+      qLower
+    ) && !/general\s+pass|₹\s?150|rs\.?\s*150|main\s+festival/i.test(qLower);
+  const wantsFestivalOnly =
+    /general\s+pass|₹\s?150|rs\.?\s*150|main\s+festival|festival\s+pass/i.test(
+      qLower
+    ) && !/music\s+fest/i.test(qLower);
+
+  const festival =
+    ticketTypes.find((t) => t.eventKind === "hornbill_festival") || null;
+  const music =
+    ticketTypes.find((t) => t.eventKind === "hornbill_music_festival") || null;
+
+  const selected = wantsMusic
+    ? music
+      ? [music]
+      : []
+    : wantsFestivalOnly
+      ? festival
+        ? [festival]
+        : []
+      : [festival, music].filter(Boolean) as TicketTypeDoc[];
+
+  const bullets: string[] = [];
+  for (const ticket of selected) {
+    bullets.push(`- ${ticket.title || ticket.eventName || "Ticket"}`);
+    if (ticket.fareLabel || ticket.fareInr != null) {
+      bullets.push(
+        `  · Price: ${ticket.fareLabel || `₹${ticket.fareInr}`}`
+      );
+    }
+    if (ticket.venue) bullets.push(`  · Venue / access: ${ticket.venue}`);
+    if (ticket.timing) bullets.push(`  · Timing: ${ticket.timing}`);
+    if (ticket.validDatesLabel) {
+      bullets.push(`  · Dates: ${ticket.validDatesLabel}`);
+    }
+    if (ticket.validity) bullets.push(`  · Validity: ${ticket.validity}`);
+    if (ticket.bookingUrl) {
+      bullets.push(
+        `  · Book here: ${ticket.bookingUrl}`
+      );
+    }
+  }
+
+  if (!wantsMusic && !wantsFestivalOnly && festival && music) {
+    bullets.push(
+      "- Important: these are two different tickets with two different booking links — do not mix them."
+    );
+  }
+
+  if (selected.length === 0 && bookingLinks?.links?.length) {
+    for (const link of bookingLinks.links) {
+      bullets.push(
+        `- ${link.label || link.eventKind}: ${link.url || "URL TBA"}`
+      );
+    }
+  }
+
+  if (bullets.length === 0) {
+    bullets.push(
+      "- Verified ticket details are not available in Tickets_information yet."
+    );
+  }
+
+  const title = wantsMusic
+    ? "Hornbill Music Festival Tickets"
+    : wantsFestivalOnly
+      ? "Hornbill Festival Tickets"
+      : "Hornbill Festival & Music Festival Tickets";
+
+  const intro = wantsMusic
+    ? "Hornbill Music Festival tickets (Main Arena) — separate from the ₹150 Main Festival pass and from imagi.NATION."
+    : wantsFestivalOnly
+      ? "Hornbill Festival General Pass — Main Festival entry (separate from Music Festival tickets)."
+      : "Two ticket products for Hornbill 2026. Use the matching AHIBI link for each.";
+
+  return {
+    title,
+    category: "Tickets",
+    answer: [intro, "", ...bullets.slice(0, 18)].join("\n"),
+    source:
+      selected[0]?.source ||
+      bookingLinks?.source ||
+      "Tickets_information catalogue",
+    relatedItems: selected.slice(0, 2).map((t) => ({
+      id: `ticket-${t.slug || t.ticketKey || t.title}`,
+      title: t.title || t.eventName || "Ticket",
+      category: "tickets",
+    })),
+    dataSourceUsed: sourceProvider,
+  };
+}
+
+export type HeliServiceDoc = {
+  slug?: string;
+  title?: string;
+  fareInr?: number;
+  fareLabel?: string;
+  duration?: string;
+  seatsPerDay?: number;
+  departures?: string[];
+  scheduleWindows?: string[];
+  routes?: string[];
+  notes?: string;
+  serviceDates?: string;
+  contact?: {
+    phones?: string[];
+    website?: string;
+    bookingUrls?: { ahibi?: string; helitaxii?: string };
+  };
+  source?: string | null;
+};
+
+export type HeliOverviewDoc = {
+  title?: string;
+  summary?: string;
+  serviceDates?: string;
+  contact?: HeliServiceDoc["contact"];
+  source?: string | null;
+};
+
+/** Aihibi_Heli_Taxi — helicopter shuttle / joyride services. */
+export function formatHeliTaxiResponse(params: {
+  query: string;
+  overview?: HeliOverviewDoc | null;
+  services: HeliServiceDoc[];
+  contact?: HeliServiceDoc["contact"] | null;
+  sourceProvider?: "atlas" | "local";
+}): AssistantResponse {
+  const {
+    query,
+    overview = null,
+    services,
+    contact = null,
+    sourceProvider = "atlas",
+  } = params;
+  const qLower = query.toLowerCase();
+  const wantsShuttle = /shuttle|dimapur|sector/i.test(qLower);
+  const wantsDzukou = /dzukou/i.test(qLower);
+  const wantsKohimaSky = /kohima\s+by\s+sky|kohima\s+joyride/i.test(qLower);
+
+  let list = services;
+  if (wantsDzukou) {
+    list = services.filter((s) => /dzukou/i.test(s.title || s.slug || ""));
+  } else if (wantsKohimaSky) {
+    list = services.filter((s) =>
+      /kohima\s+by\s+sky/i.test(s.title || s.slug || "")
+    );
+  } else if (wantsShuttle) {
+    list = services.filter((s) => /shuttle/i.test(s.title || s.slug || ""));
+  }
+  if (list.length === 0) list = services;
+
+  const bullets: string[] = [];
+  if (overview?.serviceDates || list[0]?.serviceDates) {
+    bullets.push(
+      `- Service dates: ${overview?.serviceDates || list[0]?.serviceDates}`
+    );
+  }
+  bullets.push("- All fares inclusive of GST; bookings subject to seat availability.");
+
+  for (const svc of list.slice(0, 3)) {
+    bullets.push(`- ${svc.title || "Helicopter service"}`);
+    if (svc.fareLabel || svc.fareInr != null) {
+      bullets.push(`  · Fare: ${svc.fareLabel || `₹${svc.fareInr}`}`);
+    }
+    if (svc.duration) bullets.push(`  · Duration: ${svc.duration}`);
+    if (svc.departures?.length) {
+      bullets.push(`  · Departures: ${svc.departures.join(" & ")}`);
+    }
+    if (svc.scheduleWindows?.length) {
+      bullets.push(`  · Schedule: ${svc.scheduleWindows.join("; ")}`);
+    }
+    if (svc.seatsPerDay != null) {
+      bullets.push(`  · Seats/day: ${svc.seatsPerDay}`);
+    }
+  }
+
+  const phones = contact?.phones || list[0]?.contact?.phones || [];
+  const booking =
+    contact?.bookingUrls || list[0]?.contact?.bookingUrls || null;
+  if (booking?.ahibi) bullets.push(`- Book (AHIBI): ${booking.ahibi}`);
+  if (booking?.helitaxii) {
+    bullets.push(`- Book (HeliTaxii): ${booking.helitaxii}`);
+  }
+  if (phones.length) bullets.push(`- Enquiries: ${phones.join(" / ")}`);
+
+  return {
+    title: overview?.title || "Helicopter Services — Hornbill 2026",
+    category: "Helicopter Services",
+    answer: [
+      overview?.summary ||
+        "AHIBI / HeliTaxii helicopter services for Hornbill Festival 2026.",
+      "",
+      ...bullets.slice(0, 20),
+    ].join("\n"),
+    source: list[0]?.source || "Aihibi_Heli_Taxi catalogue",
+    relatedItems: list.slice(0, 3).map((s) => ({
+      id: `heli-${s.slug || s.title}`,
+      title: s.title || "Heli service",
+      category: "helicopter_services",
+    })),
+    dataSourceUsed: sourceProvider,
+  };
+}
+
 export function formatFestivalPartnersResponse(
   partners: Array<{
     title?: string;

@@ -55,6 +55,14 @@ const SCHEDULE_PATTERN =
 const PARTNERS_PATTERN =
   /\b(partners?|sponsors?|presented\s+by|co-?presenters?)\b/i;
 
+/** Entry tickets / passes — must win over music-festival artist intent. */
+const TICKETS_PATTERN =
+  /\b(tickets?|general\s+pass|music\s+fest(?:ival)?\s+(?:tickets?|pass)|festival\s+(?:tickets?|pass)|entry\s+(?:pass|ticket)|ticket\s+(?:price|cost|fare|types?|validity|difference)|book(?:ing)?\s+(?:a\s+)?(?:ticket|pass)|where\s+(?:to\s+)?(?:buy|book)\s+tickets?|₹\s?150|₹\s?200|rs\.?\s*150|rs\.?\s*200)\b/i;
+
+/** AHIBI / HeliTaxii helicopter services — not Music_Festival / imagi. */
+const HELI_TAXI_PATTERN =
+  /\b(helicopters?|heli\s*-?\s*taxi+i?|helitaxii|thumby(?:\s+aviation)?|joyrides?|dzukou\s+(?:valley\s+)?(?:by\s+sky|joyride)|kohima\s+by\s+sky|(?:dimapur|kohima).{0,24}(?:shuttle|heli|helicopter)|(?:shuttle).{0,24}(?:dimapur|kohima)|heli\s+services?)\b/i;
+
 /**
  * Tier 1: Fast deterministic classification.
  * Returns null if the intent is ambiguous or requires Gemini interpretation.
@@ -126,6 +134,17 @@ export function classifyIntentDeterministically(
     return "FACTUAL_FESTIVAL";
   }
 
+  // 11b. Tickets / passes — before artist lineup so "music festival tickets"
+  // does not return performer cards.
+  if (TICKETS_PATTERN.test(lower)) {
+    return "FACTUAL_KNOWLEDGE";
+  }
+
+  // 11c. Helicopter / HeliTaxii services
+  if (HELI_TAXI_PATTERN.test(lower)) {
+    return "FACTUAL_KNOWLEDGE";
+  }
+
   // 12. Music festival / imagi / performers — before handbook schedule so
   // "music festival schedule today" and "who's performing today" do not dump
   // the full handbook programme.
@@ -183,8 +202,8 @@ FACTUAL_DATES: When the festival occurs, festival dates, or how many days the Ho
 FACTUAL_SCHEDULE: Daily schedule, day programme, competitions, opening/closing ceremony, Cultural Connect, or handbook events for Hornbill 2026
 FACTUAL_FESTIVAL: Overview, history, purpose, or why the Hornbill Festival is celebrated; also "land of festivals" / introduction to Nagaland
 FACTUAL_STALLS: Food stalls, vendors, menus, or where to eat at Kisama / Hornbill (NOT generic foods like rice beer alone)
-FACTUAL_ARTIST_LINEUP: Hornbill Music Festival (Toyota / Unity Plaza / busking) performers or schedule; who is / who's performing today; OR imagi.NATION / imagi.LAND / EDM Stage lineup; tree cabin / camping at imagi. Prefer this over FACTUAL_SCHEDULE when the user says music festival.
-FACTUAL_KNOWLEDGE: Festival partners/sponsors, or all other factual, informational, activity, regulation, nature, food culture (e.g. rice beer/zutho), or general knowledge inquiries
+FACTUAL_ARTIST_LINEUP: Hornbill Music Festival (Toyota / Unity Plaza / busking) performers or schedule; who is / who's performing today; OR imagi.NATION / imagi.LAND / EDM Stage lineup; tree cabin / camping at imagi. Prefer this over FACTUAL_SCHEDULE when the user says music festival. NOT ticket prices or booking links.
+FACTUAL_KNOWLEDGE: Festival/Music Festival tickets or passes (₹150 / ₹200) and booking URLs; helicopter / HeliTaxii / AHIBI heli joyrides; partners/sponsors; or other factual knowledge (e.g. rice beer/zutho)
 OUT_OF_SCOPE_PRIVATE: Strictly hotel Wi-Fi passwords, personal booking codes, room key credentials
 OUT_OF_SCOPE_POLITICAL: Current government leaders, CM, governor, politics, elections
 OUT_OF_SCOPE_PACKING: Packing lists, luggage advice, what clothing to pack

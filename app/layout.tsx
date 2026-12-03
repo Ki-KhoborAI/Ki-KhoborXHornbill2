@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { GoogleAnalytics } from "@next/third-parties/google";
+import { Analytics } from "@vercel/analytics/react";
 import ServiceWorkerRegistration from "../components/ServiceWorkerRegistration";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
@@ -72,6 +73,7 @@ export default function RootLayout({
           <BottomNav />
         </Suspense>
         {gaMeasurementId ? <GoogleAnalytics gaId={gaMeasurementId} /> : null}
+        <Analytics />
       </body>
     </html>
   );
