@@ -18,12 +18,18 @@ export default function HomeExperience({ schedule }: HomeExperienceProps) {
       }}
     >
       <header className="shrink-0 border-b border-white/10">
-        <div className="mx-auto flex w-full max-w-5xl items-center px-5 py-3.5 sm:px-8 sm:py-5">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8 sm:py-5">
           <Link href="/" className="min-w-0 text-xs font-semibold tracking-[0.12em]">
             KI-KHOBOR <span className="text-white/50">×</span> HORNBILL
             <span className="mt-1 block text-[9px] font-normal uppercase tracking-[0.2em] text-white/45">
               Ask. Know. Do.
             </span>
+          </Link>
+          <Link
+            href="/about"
+            className="shrink-0 text-xs text-white/55 transition hover:text-white"
+          >
+            About
           </Link>
         </div>
       </header>

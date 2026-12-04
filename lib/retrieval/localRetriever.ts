@@ -144,6 +144,17 @@ export function retrieveFromLocal(params: LocalRetrieveParams): RetrievalOutcome
     else if (t.includes(qLower)) score += 70;
     if (c.includes(qLower)) score += 40;
 
+    // Platform / founder profile (About Ki-Khobor)
+    if (
+      /ki-?khobor|founder|founders|kohli|rudy|thongru|mhachen|kithan|ask\s+know\s+do/i.test(
+        qLower
+      )
+    ) {
+      if (id === "about-ki-khobor-platform" || cat === "platform_about") {
+        score += 400;
+      }
+    }
+
     // Specific Intent Boosts
     if (
       intent === "FACTUAL_LOCATION" ||

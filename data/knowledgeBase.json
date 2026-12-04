@@ -1,5 +1,27 @@
 [
   {
+    "id": "about-ki-khobor-platform",
+    "title": "About Ki-Khobor",
+    "subtitle": "Ask. Know. Do.",
+    "category": "platform_about",
+    "content": "Ki-Khobor is an AI-powered information and community platform founded by Kohli Rudy Thongru and Mhachen Kithan. Built with the vision of making information more accessible, relevant and useful, the platform connects people with local knowledge, opportunities, events and experiences through technology. Founders: Kohli Rudy Thongru (Co-Founder, Ki-Khobor) and Mhachen Kithan (Co-Founder, Ki-Khobor). As the Official Information Partner of the Hornbill Festival 2026, Ki-Khobor aims to enhance the visitor experience through an accessible digital information platform. The platform brings together festival schedules, event information, tribal morung details, cultural insights and an AI-powered assistant, enabling visitors to discover and navigate the festival more conveniently. Vision: To bridge the gap between people and information through technology, while promoting local culture, strengthening community connections and making regional knowledge accessible to everyone. Official website: https://hornbill.ki-khobor.com. Tagline: Ask. Know. Do.",
+    "attributes": {
+      "founders": [
+        "Kohli Rudy Thongru",
+        "Mhachen Kithan"
+      ],
+      "founderRoles": [
+        "Co-Founder, Ki-Khobor",
+        "Co-Founder, Ki-Khobor"
+      ],
+      "partnership": "Official Information Partner · Hornbill Festival 2026",
+      "tagline": "Ask. Know. Do.",
+      "officialUrl": "https://hornbill.ki-khobor.com",
+      "vision": "To bridge the gap between people and information through technology, while promoting local culture, strengthening community connections and making regional knowledge accessible to everyone."
+    },
+    "source": "Ki-Khobor verified platform profile"
+  },
+  {
     "id": "adventure-trekking-trekking-dzukou-valley-trek",
     "title": "Dzukou Valley Trek",
     "subtitle": "Trekking",
