@@ -63,6 +63,7 @@ export const KnowledgeCategorySchema = z.enum([
   'music_instruments',
   'kisama_heritage',
   'morungs_overview',
+  'platform_about',
 ]);
 export type KnowledgeCategory = z.infer<typeof KnowledgeCategorySchema>;
 
