@@ -1,3 +1,13 @@
+import {
+  HELI_TAXI_QUERY_PATTERN,
+  IMAGI_NATION_QUERY_PATTERN,
+  MUSIC_FESTIVAL_QUERY_PATTERN,
+  PARTNERS_QUERY_PATTERN,
+  STALLS_QUERY_PATTERN,
+  TICKETS_QUERY_PATTERN,
+  VEGETARIAN_DINING_QUERY_PATTERN,
+  isCulturalUpdatesQuery,
+} from "./askCatalogPatterns";
 import { GEMINI_MODEL, getGeminiClient } from "./gemini";
 import { detectAllTribeSlugs, isTribeComparisonQuery } from "./tribesData";
 import type { IntentClass } from "./types";
@@ -36,32 +46,11 @@ const DATES_PATTERN =
 const FESTIVAL_OVERVIEW_PATTERN =
   /\b(what\s+is\s+(the\s+)?hornbill\s+festival|history\s+of\s+hornbill|why\s+is\s+(the\s+)?hornbill(\s+festival)?\s+celebrated|why\s+(do|does|is)\s+(they|people|nagaland|we)?\s*.{0,20}hornbill|why\s+is\s+it\s+called\s+hornbill|significance\s+of\s+hornbill\s+festival|purpose\s+of\s+(the\s+)?hornbill\s+festival|introduction\s+to\s+nagaland|land\s+of\s+festivals)\b/i;
 
-const STALLS_PATTERN =
-  /\b(stalls?|food\s+stalls?|food\s+vendors?|vendors?|where\s+to\s+eat|eating\s+at\s+(kisama|hornbill)|naga\s+hill\s+platter|de\s+aurora)\b/i;
-
 const ARTIST_LINEUP_PATTERN =
-  /\b(artist\s+line[- ]?ups?|line[- ]?ups?|who\s+is\s+(perf|berf|pref)?orming|who'?s\s+(perf|berf|pref)?orming|whos\s+(perf|berf|pref)?orming|who\s+are\s+(the\s+)?(artists?|performers?)|perform(?:ing)?\s+(today|tonight|tomorrow)|performers?\s+(today|tonight|tomorrow)|artists?\s+(today|tonight|tomorrow)|performers?|concert\s+artists?|music\s+line[- ]?up|music\s+festival|toyota\s+hornbill|busking|artists?\s+(at|for)\s+(the\s+)?hornbill|artist\s+performing|who\s+is\s+(the\s+)?artist|details?\s+about\s+(the\s+)?artist|tell\s+me\s+about\s+(the\s+)?artist|deedot|dee\s*dot|deetdot|aiom|aayan|dj\s*quills|quills|meban\s+wahlang|zelo|knack|neme|adrian\s*c|cj\s*gurung|tony|cray\s*prod|tree\s*cabin|imagi(?:\.?\s*nation|\.?\s*land)?|edm\s+stage|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin|camp(ing)?\s+(at|in|inside)\s+(imagi|kisama)|camp\s+at\s+imagi)\b/i;
-
-const IMAGI_NATION_PATTERN =
-  /\b(imagi(?:\.?\s*nation|\.?\s*land)?|edm\s+stage)\b/i;
-
-/** Hornbill Music Festival (Toyota / Unity Plaza / busking) — not imagi.NATION EDM. */
-const MUSIC_FESTIVAL_PATTERN =
-  /\b(music\s+festival|toyota\s+hornbill|busking(\s+zone)?|coca-?cola\s+busking|unity\s+plaza)\b/i;
+  /\b(artist\s+line[- ]?ups?|line[- ]?ups?|who\s+is\s+(perf|berf|pref)?orming|who'?s\s+(perf|berf|pref)?orming|whos\s+(perf|berf|pref)?orming|who\s+are\s+(the\s+)?(artists?|performers?)|perform(?:ing)?\s+(today|tonight|tomorrow)|performers?\s+(today|tonight|tomorrow)|artists?\s+(today|tonight|tomorrow)|performers?|concert\s+artists?|music\s+line[- ]?up|artists?\s+(at|for)\s+(the\s+)?hornbill|artist\s+performing|who\s+is\s+(the\s+)?artist|details?\s+about\s+(the\s+)?artist|tell\s+me\s+about\s+(the\s+)?artist|deedot|dee\s*dot|deetdot|aiom|aayan|dj\s*quills|quills|meban\s+wahlang|zelo|knack|neme|adrian\s*c|cj\s*gurung|tony|cray\s*prod|cabin\s+booking|book(ing)?\s+(a\s+)?(tree\s*)?cabin|camp(ing)?\s+(at|in|inside)\s+(imagi|kisama)|camp\s+at\s+imagi)\b/i;
 
 const SCHEDULE_PATTERN =
-  /\b(schedule|programme|program|what'?s\s+on|events?\s+(on|for|today|tomorrow|this\s+day|day)|day\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)|competitions?|cultural\s+connect|cultural\s+performances?|mithun\s+fest|hornbill\s+handbook|daily\s+(events?|schedule|programme)|opening\s+ceremony|closing\s+ceremony)\b/i;
-
-const PARTNERS_PATTERN =
-  /\b(partners?|sponsors?|presented\s+by|co-?presenters?)\b/i;
-
-/** Entry tickets / passes — must win over music-festival artist intent. */
-const TICKETS_PATTERN =
-  /\b(tickets?|general\s+pass|music\s+fest(?:ival)?\s+(?:tickets?|pass)|festival\s+(?:tickets?|pass)|entry\s+(?:pass|ticket)|ticket\s+(?:price|cost|fare|types?|validity|difference)|book(?:ing)?\s+(?:a\s+)?(?:ticket|pass)|where\s+(?:to\s+)?(?:buy|book)\s+tickets?|₹\s?150|₹\s?200|rs\.?\s*150|rs\.?\s*200)\b/i;
-
-/** AHIBI / HeliTaxii helicopter services — not Music_Festival / imagi. */
-const HELI_TAXI_PATTERN =
-  /\b(helicopters?|heli\s*-?\s*taxi+i?|helitaxii|thumby(?:\s+aviation)?|joyrides?|dzukou\s+(?:valley\s+)?(?:by\s+sky|joyride)|kohima\s+by\s+sky|(?:dimapur|kohima).{0,24}(?:shuttle|heli|helicopter)|(?:shuttle).{0,24}(?:dimapur|kohima)|heli\s+services?)\b/i;
+  /\b(schedule|programme|program|what'?s\s+on|events?\s+(on|for|today|tomorrow|this\s+day|day)|day\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)|competitions?|mithun\s+fest|hornbill\s+handbook|daily\s+(events?|schedule|programme)|opening\s+ceremony|closing\s+ceremony)\b/i;
 
 /**
  * Tier 1: Fast deterministic classification.
@@ -104,53 +93,60 @@ export function classifyIntentDeterministically(
     return "IDENTITY_QUERY";
   }
 
-  // 6. Morung queries - check BEFORE general tribe to ensure morung priority
+  // 6. Vegetarian dining before bare "morung" so "veg at Garo Morung" hits dining.
+  if (VEGETARIAN_DINING_QUERY_PATTERN.test(lower)) {
+    return "FACTUAL_KNOWLEDGE";
+  }
+
+  // 7. Morung queries - check BEFORE general tribe to ensure morung priority
   if (lower.includes("morung")) {
     return "FACTUAL_MORUNG";
   }
 
-  // 7. Tribe list / aggregate queries (how many tribes, list 18 tribes)
+  // 8. Tribe list / aggregate queries (how many tribes, list 18 tribes)
   if (TRIBE_AGGREGATE_PATTERN.test(lower)) {
     return "FACTUAL_TRIBE_LIST";
   }
 
-  // 8. Festival activities queries
+  // 9. Festival activities queries
   if (FESTIVAL_ACTIVITIES_PATTERN.test(lower)) {
     return "FACTUAL_ACTIVITIES";
   }
 
-  // 9. Location queries (before artist — "Where was Imagi.LAND located?")
+  // 10. Location queries (before artist — "Where was Imagi.LAND located?")
   if (LOCATION_PATTERN.test(lower)) {
     return "FACTUAL_LOCATION";
   }
 
-  // 10. Dates / timing / festival duration
+  // 11. Dates / timing / festival duration
   if (DATES_PATTERN.test(lower)) {
     return "FACTUAL_DATES";
   }
 
-  // 11. Festival overview / purpose / Nagaland intro nicknames
+  // 12. Festival overview / purpose / Nagaland intro nicknames
   if (FESTIVAL_OVERVIEW_PATTERN.test(lower)) {
     return "FACTUAL_FESTIVAL";
   }
 
-  // 11b. Tickets / passes — before artist lineup so "music festival tickets"
-  // does not return performer cards.
-  if (TICKETS_PATTERN.test(lower)) {
+  // 13. Tickets_information — before music artists.
+  if (TICKETS_QUERY_PATTERN.test(lower)) {
     return "FACTUAL_KNOWLEDGE";
   }
 
-  // 11c. Helicopter / HeliTaxii services
-  if (HELI_TAXI_PATTERN.test(lower)) {
+  // 14. Aihibi_Heli_Taxi
+  if (HELI_TAXI_QUERY_PATTERN.test(lower)) {
     return "FACTUAL_KNOWLEDGE";
   }
 
-  // 12. Music festival / imagi / performers — before handbook schedule so
-  // "music festival schedule today" and "who's performing today" do not dump
-  // the full handbook programme.
+  // 15. Cultural_Updates — before music "who's performing".
+  if (isCulturalUpdatesQuery(lower)) {
+    return "FACTUAL_SCHEDULE";
+  }
+
+  // 16. Music_Festival / imagi / performers — before handbook dump.
   if (
-    MUSIC_FESTIVAL_PATTERN.test(lower) ||
-    IMAGI_NATION_PATTERN.test(lower) ||
+    MUSIC_FESTIVAL_QUERY_PATTERN.test(lower) ||
+    IMAGI_NATION_QUERY_PATTERN.test(lower) ||
     ARTIST_LINEUP_PATTERN.test(lower) ||
     /\b(who'?s|whos|who\s+is|who\s+are).{0,24}\b(perform|performing|performers?|artists?)\b/i.test(
       lower
@@ -159,18 +155,18 @@ export function classifyIntentDeterministically(
     return "FACTUAL_ARTIST_LINEUP";
   }
 
-  // 13. Handbook day programme / competitions / cultural connect
+  // 17. Handbook day programme / competitions
   if (SCHEDULE_PATTERN.test(lower)) {
     return "FACTUAL_SCHEDULE";
   }
 
-  // 13b. Festival partners / sponsors (structured hornbill_information list)
-  if (PARTNERS_PATTERN.test(lower)) {
+  // 18. Festival partners / sponsors
+  if (PARTNERS_QUERY_PATTERN.test(lower)) {
     return "FACTUAL_KNOWLEDGE";
   }
 
-  // 14. Food stalls / vendors at Kisama (not generic food words alone)
-  if (STALLS_PATTERN.test(lower)) {
+  // 19. Food stalls catalogue
+  if (STALLS_QUERY_PATTERN.test(lower)) {
     return "FACTUAL_STALLS";
   }
 
@@ -199,11 +195,11 @@ FACTUAL_TRIBE_LIST: Inquiries about all 18 tribes or the count of tribes ONLY (n
 FACTUAL_TRIBE: Inquiries about a specific Naga tribe, their culture, or traditions
 FACTUAL_LOCATION: Where the festival / Kisama / imagi.LAND is held or located, or how to reach
 FACTUAL_DATES: When the festival occurs, festival dates, or how many days the Hornbill Festival lasts
-FACTUAL_SCHEDULE: Daily schedule, day programme, competitions, opening/closing ceremony, Cultural Connect, or handbook events for Hornbill 2026
+FACTUAL_SCHEDULE: Daily schedule, day programme, competitions, opening/closing ceremony, Cultural Connect / cultural programme / cultural updates / cultural troupes, or handbook events for Hornbill 2026. Prefer this over FACTUAL_ARTIST_LINEUP when the user says cultural performance (not music festival).
 FACTUAL_FESTIVAL: Overview, history, purpose, or why the Hornbill Festival is celebrated; also "land of festivals" / introduction to Nagaland
-FACTUAL_STALLS: Food stalls, vendors, menus, or where to eat at Kisama / Hornbill (NOT generic foods like rice beer alone)
-FACTUAL_ARTIST_LINEUP: Hornbill Music Festival (Toyota / Unity Plaza / busking) performers or schedule; who is / who's performing today; OR imagi.NATION / imagi.LAND / EDM Stage lineup; tree cabin / camping at imagi. Prefer this over FACTUAL_SCHEDULE when the user says music festival. NOT ticket prices or booking links.
-FACTUAL_KNOWLEDGE: Festival/Music Festival tickets or passes (₹150 / ₹200) and booking URLs; helicopter / HeliTaxii / AHIBI heli joyrides; partners/sponsors; or other factual knowledge (e.g. rice beer/zutho)
+FACTUAL_STALLS: Food stalls, vendors, menus, or where to eat at Kisama / Hornbill (NOT generic foods like rice beer alone; NOT vegetarian buffet — that is FACTUAL_KNOWLEDGE)
+FACTUAL_ARTIST_LINEUP: Hornbill Music Festival (Toyota / Unity Plaza nights / busking) performers or schedule; who is / who's performing today at the music festival; OR imagi.NATION / imagi.LAND / EDM Stage lineup; tree cabin / camping at imagi. Prefer this over FACTUAL_SCHEDULE when the user says music festival. NOT ticket prices, NOT cultural troupe performances.
+FACTUAL_KNOWLEDGE: Festival/Music Festival tickets or passes (₹150 / ₹200) and booking URLs; helicopter / HeliTaxii / AHIBI heli joyrides; vegetarian / veg buffet (Kisama House only for all-day buffet); partners/sponsors; or other factual knowledge (e.g. rice beer/zutho)
 OUT_OF_SCOPE_PRIVATE: Strictly hotel Wi-Fi passwords, personal booking codes, room key credentials
 OUT_OF_SCOPE_POLITICAL: Current government leaders, CM, governor, politics, elections
 OUT_OF_SCOPE_PACKING: Packing lists, luggage advice, what clothing to pack

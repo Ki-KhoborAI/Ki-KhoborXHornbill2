@@ -621,6 +621,161 @@ export function formatStallListResponse(
   };
 }
 
+export type VegMenuItemLike = {
+  dish?: string;
+  type?: string;
+  section?: string;
+  complementary?: boolean;
+};
+
+/** True only for clearly vegetarian items — never matches "Non-Veg". */
+export function isVegetarianMenuItem(item: VegMenuItemLike): boolean {
+  const dish = (item.dish || "").toLowerCase().trim();
+  const type = (item.type || "").toLowerCase().trim();
+  const section = (item.section || "").toLowerCase().trim();
+  const blob = `${dish} ${type} ${section}`;
+
+  if (!dish) return false;
+  // "Non-Veg" contains the substring "veg" — must exclude explicitly.
+  if (/non[-\s]?veg|nonveg/.test(blob)) return false;
+  if (
+    /\b(pork|chicken|beef|fish|mutton|duck|dog|snail|silk\s*worms?|silkworm|spider|grasshoppers?|hornets?|innards|eel|mithun|hamuk|hammok|meat|egg|omlette|omelette|rice\s+beer|wine|beer)\b/i.test(
+      blob
+    )
+  ) {
+    return false;
+  }
+
+  if (/^veg(?:etarian)?$/.test(type) || /\bvegetarian\b/.test(type)) return true;
+  if (/^veg(?:etarian)?$/.test(section) || /\bvegetarian\b/.test(section)) {
+    return true;
+  }
+  if (
+    /\b(mix-veg|veg\.?\s*curry|veg\.?\s*thali|veg\.?\s*chutney|veg\.?\s*samosa|sticky rice with veg|dal\s+kholar|chana(?:\s+fry|\s+mix)?|puri\s+with\s+sabji|pakora|samosa|khulumai|vins[uü]ru|rej\s+vin|steamed sticky rice|white rice|millet(?:\s+rice)?)\b/i.test(
+      dish
+    )
+  ) {
+    return true;
+  }
+  if (item.complementary === true && /\brice\b/i.test(dish)) return true;
+  // Typed veg beverages only when type/section says veg (not Non-Veg).
+  if (
+    /^(tea|black tea|green tea|lemon tea|coffee|roselle|peach green tea|sumac tea|honey with lemon tea|gooseberry)/i.test(
+      dish
+    ) &&
+    (/^veg/.test(type) || /^veg/.test(section))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** Vegetarian dining options — lead with exclusive Kisama House buffet. */
+export function formatVegetarianDiningResponse(params: {
+  query: string;
+  kisamaHouseNote?: string | null;
+  vegStalls?: StallCatalogDoc[];
+  morungName?: string | null;
+  morungVegDishes?: string[];
+  morungsWithVeg?: Array<{ name: string; dishes: string[] }>;
+  sourceProvider?: "atlas" | "local";
+}): AssistantResponse {
+  const {
+    kisamaHouseNote = null,
+    vegStalls = [],
+    morungName = null,
+    morungVegDishes = [],
+    morungsWithVeg = [],
+    sourceProvider = "atlas",
+  } = params;
+
+  const bullets: string[] = [
+    "- All Day Veg Buffet: available only at Kisama House (not at morungs or other stalls).",
+  ];
+
+  if (morungName) {
+    bullets.push("");
+    if (morungVegDishes.length > 0) {
+      bullets.push(
+        `- At ${morungName}: individual veg items on the menu include ${morungVegDishes
+          .slice(0, 8)
+          .join(", ")}${morungVegDishes.length > 8 ? "…" : ""}.`
+      );
+      bullets.push(
+        `- ${morungName} does not serve the All Day Veg Buffet — that is only at Kisama House.`
+      );
+    } else {
+      bullets.push(
+        `- No clearly labelled vegetarian dishes are listed yet for ${morungName} in the verified morung menu.`
+      );
+      bullets.push(
+        "- For an all-day vegetarian buffet, go to Kisama House."
+      );
+    }
+  } else if (morungsWithVeg.length > 0) {
+    bullets.push(
+      "- Morungs with some individual vegetarian menu items (not an all-day buffet):"
+    );
+    for (const m of morungsWithVeg.slice(0, 8)) {
+      bullets.push(
+        `  · ${m.name}: ${m.dishes.slice(0, 4).join(", ")}${
+          m.dishes.length > 4 ? "…" : ""
+        }`
+      );
+    }
+  }
+
+  const stallLines: string[] = [];
+  for (const stall of vegStalls.slice(0, 6)) {
+    const vegDishes = (stall.menu || [])
+      .filter((m) => isVegetarianMenuItem(m))
+      .map((m) => m.dish)
+      .filter((d): d is string => Boolean(d))
+      .slice(0, 3);
+    if (vegDishes.length === 0) continue;
+    stallLines.push(
+      `- ${stallDisplayName(stall)}: ${vegDishes.join(", ")}${
+        vegDishes.length >= 3 ? "…" : ""
+      }`
+    );
+  }
+
+  if (!morungName && stallLines.length > 0) {
+    bullets.push(
+      "- Other individual vegetarian dishes at food stalls (not an all-day buffet):"
+    );
+    bullets.push(...stallLines);
+  }
+
+  return {
+    title: morungName
+      ? `Vegetarian Food — ${morungName}`
+      : "Vegetarian Food Options",
+    category: "Dining",
+    answer: [
+      "For vegetarian visitors at Hornbill Festival 2026:",
+      "",
+      ...bullets,
+    ].join("\n"),
+    source: morungName
+      ? `${morungName} menu + Kisama House dining note`
+      : "Kisama House dining note + Ki-Khobor food stall catalogue",
+    relatedItems: [
+      {
+        id: "kisama-heritage-kisama-house-all-day-veg-buffet",
+        title: "All Day Veg Buffet at Kisama House",
+        category: "kisama_heritage",
+      },
+      ...vegStalls.slice(0, 3).map((stall) => ({
+        id: `stall-${stall.slug || stallDisplayName(stall)}`,
+        title: stallDisplayName(stall),
+        category: "stall",
+      })),
+    ],
+    dataSourceUsed: sourceProvider,
+  };
+}
+
 export function formatStallDetailResponse(
   stall: StallCatalogDoc,
   sourceProvider: "atlas" | "local" = "atlas"
@@ -1796,6 +1951,91 @@ export function formatTribeAggregateResponse(
       title: `${cleanName(t)} Tribe`,
       category: "tribe_profile",
     })),
+    dataSourceUsed: sourceProvider,
+  };
+}
+
+export type CulturalUpdatesDayDoc = {
+  slug?: string;
+  title?: string;
+  dayNumber?: number;
+  date?: string;
+  dateLabel?: string;
+  theme?: string;
+  timeSlot?: string;
+  venue?: string;
+  performances?: Array<{
+    sn?: number;
+    troupe?: string;
+    tribeSlug?: string;
+    itemTitle?: string;
+    itemType?: string;
+    itemAsOnSheet?: string;
+    durationMinutes?: number;
+  }>;
+  additionalNotes?: string[];
+  notes?: string[];
+  source?: string | null;
+  performanceCount?: number;
+};
+
+/** Cultural_Updates — day cultural programme / Cultural Connect line-up. */
+export function formatCulturalUpdatesResponse(params: {
+  query: string;
+  day: number | null;
+  dayDoc: CulturalUpdatesDayDoc;
+  sourceProvider?: "atlas" | "local";
+}): AssistantResponse {
+  const { dayDoc, day, sourceProvider = "atlas" } = params;
+  const dayNum = dayDoc.dayNumber ?? day;
+  const performances = [...(dayDoc.performances || [])].sort(
+    (a, b) => (a.sn ?? 99) - (b.sn ?? 99)
+  );
+
+  const bullets: string[] = [];
+  if (dayDoc.theme) bullets.push(`- Theme: ${dayDoc.theme}`);
+  if (dayDoc.dateLabel || dayDoc.date) {
+    bullets.push(`- Date: ${dayDoc.dateLabel || dayDoc.date}`);
+  }
+  if (dayDoc.timeSlot) bullets.push(`- Time: ${dayDoc.timeSlot}`);
+  if (dayDoc.venue) bullets.push(`- Venue: ${dayDoc.venue}`);
+  bullets.push("");
+  bullets.push("Performance schedule:");
+
+  for (const p of performances) {
+    const label = p.itemAsOnSheet || p.itemTitle || "Performance";
+    const mins =
+      p.durationMinutes != null ? ` — ${p.durationMinutes} min` : "";
+    bullets.push(
+      `${p.sn ?? "•"}. ${p.troupe || "Cultural Troupe"}: ${label}${mins}`
+    );
+  }
+
+  const notes = dayDoc.additionalNotes || dayDoc.notes || [];
+  if (notes.length > 0) {
+    bullets.push("");
+    bullets.push("Notes:");
+    for (const note of notes) bullets.push(`- ${note}`);
+  }
+
+  return {
+    title:
+      dayDoc.title ||
+      (dayNum != null
+        ? `Day ${String(dayNum).padStart(2, "0")} Cultural Programme`
+        : "Cultural Programme"),
+    category: "Cultural Updates",
+    answer: bullets.join("\n"),
+    source: dayDoc.source || "Cultural_Updates catalogue",
+    relatedItems: [
+      {
+        id: `cultural-day-${dayDoc.slug || dayNum || "update"}`,
+        title:
+          dayDoc.title ||
+          (dayNum != null ? `Day ${dayNum} Cultural Programme` : "Cultural Programme"),
+        category: "cultural_updates",
+      },
+    ],
     dataSourceUsed: sourceProvider,
   };
 }

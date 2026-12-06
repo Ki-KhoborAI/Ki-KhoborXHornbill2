@@ -1,4 +1,13 @@
 import { publishedContentFilter } from "../admin/content/publication";
+import {
+  HELI_TAXI_QUERY_PATTERN,
+  IMAGI_NATION_QUERY_PATTERN,
+  MUSIC_FESTIVAL_QUERY_PATTERN,
+  TICKETS_QUERY_PATTERN,
+  VEGETARIAN_DINING_QUERY_PATTERN,
+  isCabinOrCampQuery,
+  isCulturalUpdatesQuery,
+} from "../askCatalogPatterns";
 import { getDatabase } from "../db";
 import {
   HORNBILL_HANDBOOK_COLLECTION,
@@ -22,15 +31,20 @@ import {
   formatStallDetailResponse,
   formatStallListResponse,
   formatTribeComparisonDeclinedResponse,
+  formatCulturalUpdatesResponse,
+  formatVegetarianDiningResponse,
   formatVenueBookingResponse,
   formatTribeAggregateResponse,
   formatTribeResponse,
+  isVegetarianMenuItem,
   type ArtistLineupDoc,
+  type CulturalUpdatesDayDoc,
   type HeliOverviewDoc,
   type HeliServiceDoc,
   type StallCatalogDoc,
   type TicketBookingLinksDoc,
   type TicketTypeDoc,
+  type VegMenuItemLike,
 } from "../responseBuilder";
 import { festivalDateContextScoreAdjustment } from "../knowledgeQuality";
 import { detectAllTribeSlugs } from "../tribesData";
@@ -51,6 +65,8 @@ const MUSIC_FESTIVAL_COLLECTION = "Music_Festival";
 const HELI_TAXI_COLLECTION = "Aihibi_Heli_Taxi";
 /** Hornbill Festival + Music Festival ticket types and booking URLs. */
 const TICKETS_COLLECTION = "Tickets_information";
+/** Day cultural programme updates (Cultural Connect line-ups). */
+const CULTURAL_UPDATES_COLLECTION = "Cultural_Updates";
 /** Additional verified festival partners / events / lineups / stalls from ingestion audit. */
 const HORNBILL_INFORMATION_COLLECTION = "hornbill_information";
 
@@ -186,7 +202,11 @@ function findStallsByDishOrDrink(
     "thutshe",
     "thutso",
     "local beer",
+    "vegetarian",
+    "veg buffet",
   ].filter((n) => q.includes(n));
+  // Short token "veg" is otherwise dropped by the length>4 filter below.
+  // Do not push bare "veg" — it false-matches "Non-Veg" menu types.
   // Also allow free-text dish tokens longer than 4 chars when query is short.
   if (needles.length === 0) {
     const tokens = q
@@ -526,6 +546,19 @@ function scoreKnowledgeItem(
       score -= 120;
     }
   }
+  if (VEGETARIAN_DINING_QUERY_PATTERN.test(qLower)) {
+    if (
+      slug === "kisama-heritage-kisama-house-all-day-veg-buffet" ||
+      (/kisama\s+house/i.test(`${t} ${c}`) && /veg|buffet/i.test(`${t} ${c}`))
+    ) {
+      score += 420;
+    } else if (/veg|vegetarian|buffet/i.test(`${t} ${c}`)) {
+      score += 80;
+    } else if (cat.includes("morung")) {
+      // Morung cultural profiles must not outrank the Kisama House buffet fact.
+      score -= 120;
+    }
+  }
   if (/imagi\.?\s*land|imagi\.?\s*nation/i.test(qLower)) {
     if (/imagi|tree\s*cabin|edm/i.test(`${t} ${slug} ${c}`)) score += 200;
   }
@@ -730,6 +763,7 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
   const musicFestivalCol = db.collection(MUSIC_FESTIVAL_COLLECTION);
   const heliTaxiCol = db.collection(HELI_TAXI_COLLECTION);
   const ticketsCol = db.collection(TICKETS_COLLECTION);
+  const culturalUpdatesCol = db.collection(CULTURAL_UPDATES_COLLECTION);
   const handbookCol = db.collection(HORNBILL_HANDBOOK_COLLECTION);
   const hornbillInfoCol = db.collection(HORNBILL_INFORMATION_COLLECTION);
 
@@ -755,14 +789,8 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
   }
 
   // 0-tickets. Tickets_information — before artist lineup / music festival.
-  // Catch by query so "music festival tickets" never returns performer cards.
   // Reads ONLY Tickets_information (no join to Music_Festival / artist_lineup).
-  if (
-    /\b(tickets?|general\s+pass|music\s+fest(?:ival)?\s+(?:tickets?|pass)|festival\s+(?:tickets?|pass)|entry\s+(?:pass|ticket)|ticket\s+(?:price|cost|fare|types?|validity|difference)|book(?:ing)?\s+(?:a\s+)?(?:ticket|pass)|where\s+(?:to\s+)?(?:buy|book)\s+tickets?|₹\s?150|₹\s?200|rs\.?\s*150|rs\.?\s*200)\b/i.test(
-      qLower
-    ) &&
-    !/tree\s*cabin|cabin\s+booking|camp(ing)?/i.test(qLower)
-  ) {
+  if (TICKETS_QUERY_PATTERN.test(qLower) && !isCabinOrCampQuery(qLower)) {
     const ticketTypes = (await ticketsCol
       .find({
         ...CATALOG_VISIBLE_FILTER,
@@ -787,11 +815,7 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
 
   // 0-heli. Aihibi_Heli_Taxi — helicopter shuttle / joyrides only.
   // Reads ONLY Aihibi_Heli_Taxi (no join to tickets / music / imagi).
-  if (
-    /\b(helicopters?|heli\s*-?\s*taxi+i?|helitaxii|thumby(?:\s+aviation)?|joyrides?|dzukou\s+(?:valley\s+)?(?:by\s+sky|joyride)|kohima\s+by\s+sky|(?:dimapur|kohima).{0,24}(?:shuttle|heli|helicopter)|(?:shuttle).{0,24}(?:dimapur|kohima)|heli\s+services?)\b/i.test(
-      qLower
-    )
-  ) {
+  if (HELI_TAXI_QUERY_PATTERN.test(qLower)) {
     const services = (await heliTaxiCol
       .find({
         ...CATALOG_VISIBLE_FILTER,
@@ -816,6 +840,213 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
         contact: contactDoc?.contact || overview?.contact || null,
       }),
     };
+  }
+
+  // 0-veg. Vegetarian / veg buffet — Kisama House exclusivity first.
+  // Morung+veg questions use that morung's menu; never treat "Non-Veg" as veg.
+  if (VEGETARIAN_DINING_QUERY_PATTERN.test(qLower)) {
+    const kisamaVeg = await kiCol.findOne({
+      ...publishedContentFilter,
+      slug: "kisama-heritage-kisama-house-all-day-veg-buffet",
+    });
+    const kisamaNote =
+      (kisamaVeg?.attributes as { exclusivityNote?: string } | undefined)
+        ?.exclusivityNote ||
+      (kisamaVeg
+        ? "All Day Veg Buffet is available only at Kisama House — not at other stalls or morungs."
+        : null);
+
+    const namedTribe =
+      tribeSlug ||
+      tribeSlugs[0] ||
+      detectAllTribeSlugs(query)[0] ||
+      null;
+    const asksMorung = /\bmorungs?\b/i.test(qLower);
+
+    if (namedTribe && asksMorung) {
+      const morungSlug =
+        namedTribe === "sumi"
+          ? "morungs-overview-sumi-sema-morung"
+          : `morungs-overview-${namedTribe}-morung`;
+      const morungDoc = await kiCol.findOne({
+        ...publishedContentFilter,
+        slug: morungSlug,
+        category: "morungs_overview",
+      });
+      const menu = ((morungDoc?.attributes as { menu?: VegMenuItemLike[] } | undefined)
+        ?.menu || []) as VegMenuItemLike[];
+      const morungVegDishes = menu
+        .filter((m) => isVegetarianMenuItem(m))
+        .map((m) => m.dish)
+        .filter((d): d is string => Boolean(d));
+      const morungName =
+        (morungDoc?.title as string | undefined) ||
+        `${namedTribe[0].toUpperCase()}${namedTribe.slice(1)} Morung`;
+      return {
+        kind: "structured_response",
+        response: formatVegetarianDiningResponse({
+          query,
+          kisamaHouseNote: kisamaNote,
+          morungName,
+          morungVegDishes,
+          vegStalls: [],
+        }),
+      };
+    }
+
+    if (asksMorung && !namedTribe) {
+      const morungDocs = await kiCol
+        .find({
+          ...publishedContentFilter,
+          category: "morungs_overview",
+          slug: /^morungs-overview-.*-morung$/,
+          "attributes.menu": { $exists: true },
+        })
+        .project({ title: 1, slug: 1, attributes: 1 })
+        .toArray();
+      const morungsWithVeg = morungDocs
+        .map((doc) => {
+          const menu = ((doc.attributes as { menu?: VegMenuItemLike[] } | undefined)
+            ?.menu || []) as VegMenuItemLike[];
+          const dishes = menu
+            .filter((m) => isVegetarianMenuItem(m))
+            .map((m) => m.dish)
+            .filter((d): d is string => Boolean(d));
+          return {
+            name: (doc.title as string) || String(doc.slug || "Morung"),
+            dishes,
+          };
+        })
+        .filter((m) => m.dishes.length > 0);
+      return {
+        kind: "structured_response",
+        response: formatVegetarianDiningResponse({
+          query,
+          kisamaHouseNote: kisamaNote,
+          morungsWithVeg,
+          vegStalls: [],
+        }),
+      };
+    }
+
+    const stalls = (await stallsCol
+      .find(CATALOG_VISIBLE_FILTER)
+      .sort({ stallName: 1 })
+      .toArray()) as StallCatalogDoc[];
+    const vegStalls = stalls.filter((stall) =>
+      (stall.menu || []).some((m) => isVegetarianMenuItem(m))
+    );
+    if (kisamaVeg || vegStalls.length > 0) {
+      return {
+        kind: "structured_response",
+        response: formatVegetarianDiningResponse({
+          query,
+          kisamaHouseNote: kisamaNote,
+          vegStalls,
+        }),
+      };
+    }
+  }
+
+  // 0-cultural. Cultural_Updates — BEFORE music/artist lineup.
+  // "who's performing first for cultural performance" must not hit Music_Festival.
+  if (isCulturalUpdatesQuery(qLower)) {
+    const culturalDay =
+      parseHandbookDayFromQuery(query) ??
+      resolveFestivalRelativeDay(query, new Date());
+    const dayDoc =
+      culturalDay != null
+        ? ((await culturalUpdatesCol.findOne({
+            ...CATALOG_VISIBLE_FILTER,
+            recordType: "cultural_day",
+            dayNumber: culturalDay,
+          })) as CulturalUpdatesDayDoc | null)
+        : null;
+    if (dayDoc && (dayDoc.performances?.length || 0) > 0) {
+      return {
+        kind: "structured_response",
+        response: formatCulturalUpdatesResponse({
+          query,
+          day: culturalDay,
+          dayDoc,
+        }),
+      };
+    }
+    const available = (await culturalUpdatesCol
+      .find({
+        ...CATALOG_VISIBLE_FILTER,
+        recordType: "cultural_day",
+      })
+      .project({ dayNumber: 1, dateLabel: 1, title: 1, performances: 1, _id: 0 })
+      .sort({ dayNumber: 1 })
+      .toArray()) as CulturalUpdatesDayDoc[];
+    const pickDayNum =
+      available.length >= 1 ? available[0]?.dayNumber ?? null : null;
+    if (culturalDay == null && pickDayNum != null) {
+      const full = (await culturalUpdatesCol.findOne({
+        ...CATALOG_VISIBLE_FILTER,
+        recordType: "cultural_day",
+        dayNumber: pickDayNum,
+      })) as CulturalUpdatesDayDoc | null;
+      if (full && (full.performances?.length || 0) > 0) {
+        const first = [...(full.performances || [])].sort(
+          (a, b) => (a.sn ?? 99) - (b.sn ?? 99)
+        )[0];
+        if (
+          first &&
+          /\b(first|who'?s\s+performing\s+first|whos\s+performing\s+first|performing\s+first)\b/i.test(
+            qLower
+          )
+        ) {
+          return {
+            kind: "structured_response",
+            response: {
+              title: `Day ${full.dayNumber} Cultural Programme — First Performance`,
+              category: "Cultural Updates",
+              answer: [
+                `First cultural performance on Day ${full.dayNumber}${
+                  full.dateLabel ? ` (${full.dateLabel})` : ""
+                }:`,
+                "",
+                `- ${first.troupe || "Cultural Troupe"}: ${
+                  first.itemAsOnSheet || first.itemTitle || "Performance"
+                }${
+                  first.durationMinutes != null
+                    ? ` — ${first.durationMinutes} min`
+                    : ""
+                }`,
+                full.timeSlot ? `- Session time: ${full.timeSlot}` : null,
+                full.venue ? `- Venue: ${full.venue}` : null,
+                "",
+                "Ask for the full Day cultural programme for the complete troupe list.",
+              ]
+                .filter(Boolean)
+                .join("\n"),
+              source: full.source || "Cultural_Updates catalogue",
+              relatedItems: [
+                {
+                  id: `cultural-day-${full.slug || full.dayNumber}`,
+                  title:
+                    full.title || `Day ${full.dayNumber} Cultural Programme`,
+                  category: "cultural_updates",
+                },
+              ],
+              dataSourceUsed: "atlas",
+            },
+          };
+        }
+        if (available.length === 1) {
+          return {
+            kind: "structured_response",
+            response: formatCulturalUpdatesResponse({
+              query,
+              day: pickDayNum,
+              dayDoc: full,
+            }),
+          };
+        }
+      }
+    }
   }
 
   // 0a. Food stalls catalogue (`stalls_information`), then `hornbill_information` stalls
@@ -899,20 +1130,17 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
       .toArray()) as ArtistLineupDoc[];
     const matched = findMatchingArtist(artists, qLower);
     // Bare "imagi" counts — visitors rarely say imagi.NATION / imagi.LAND.
-    const askingImagi =
-      /\bimagi(?:\.?\s*nation|\.?\s*land)?\b|\bedm\s+stage\b/i.test(qLower);
+    const askingImagi = IMAGI_NATION_QUERY_PATTERN.test(qLower);
     const askingMusicFestival =
-      /music\s+festival|toyota|busking|coca-?cola|unity\s+plaza|tanishq|monika\s+starling/i.test(
-        qLower
-      ) && !askingImagi;
+      MUSIC_FESTIVAL_QUERY_PATTERN.test(qLower) && !askingImagi;
     const askingPerformers =
       /who'?s\s+(perf|berf|pref)?orming|whos\s+(perf|berf|pref)?orming|who\s+is\s+(perf|berf|pref)?orming|who\s+are\s+(the\s+)?(artists?|performers?)|(?:perf|berf|pref)orming\s+(today|tonight|tomorrow)|performers?\s+(today|tonight|tomorrow)|artists?\s+(today|tonight|tomorrow)|line\s*-?\s*up|all\s+artists|performers?|artist\s+line\s*-?\s*up/i.test(
         qLower
       );
     const askingCampOrStay =
-      /camp(ing)?|tree\s*cabin|cabin\s+booking|stay\s+at\s+imagi|accommodation/i.test(
-        qLower
-      ) && !/blood\s+donation/i.test(qLower);
+      isCabinOrCampQuery(qLower) ||
+      (/stay\s+at\s+imagi|accommodation/i.test(qLower) &&
+        !/blood\s+donation/i.test(qLower));
     const day =
       parseHandbookDayFromQuery(query) ??
       resolveFestivalRelativeDay(query, new Date());
@@ -1208,14 +1436,13 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
     }
   }
 
+  // Cultural_Updates is handled in 0-cultural (shared isCulturalUpdatesQuery).
+  // Do not duplicate that branch here — avoids double-read / drift.
+
   // 2b. Hornbill Handbook 2026 — day schedule, competitions, Cultural Connect
   if (intent === "FACTUAL_SCHEDULE" || intent === "FACTUAL_DATES") {
     // Music-festival schedule must not fall through to the full handbook dump.
-    if (
-      /music\s+festival|toyota\s+hornbill|busking|coca-?cola\s+busking/i.test(
-        qLower
-      )
-    ) {
+    if (MUSIC_FESTIVAL_QUERY_PATTERN.test(qLower)) {
       const mfDay =
         parseHandbookDayFromQuery(query) ??
         resolveFestivalRelativeDay(query, new Date());
@@ -1245,7 +1472,7 @@ export async function retrieveFromAtlas(params: RetrieveParams): Promise<Retriev
       parseHandbookDayFromQuery(query) ??
       resolveFestivalRelativeDay(query, new Date());
     const wantsCultural =
-      /cultural\s+connect|cultural\s+troupe|cultural\s+programme|cultural\s+performances?/i.test(
+      /cultural\s+updates?|cultural\s+connect|cultural\s+troupe|cultural\s+program(?:me)?|cultural\s+performances?/i.test(
         qLower
       );
     const wantsMithun = /mithun|porba/i.test(qLower);
