@@ -20,7 +20,7 @@ const GREETING_PATTERN =
   /^(hi|hello|hey|howdy|greetings|good\s+morning|good\s+afternoon|good\s+evening|good\s+day|how\s+are\s+you|how\s+r\s+u|hiya|yo|namaste|welcome|thanks|thank\s+you|cheers|bye|goodbye|see\s+ya)(\s+(there|everyone|all|ki[-\s]?khobor|friend|bot|assistant|so\s+much|very\s+much|a\s+lot))?\s*[!?.]*$/i;
 
 const IDENTITY_PATTERN =
-  /\b(who\s+are\s+you|what\s+is\s+ki-?khobor|what\s+can\s+you\s+(do|help|tell)|about\s+ki-?khobor|what\s+are\s+you|tell\s+me\s+about\s+yourself|help\s+me|your\s+capabilities|how\s+can\s+you\s+help)\b/i;
+  /\b(who\s+are\s+you|what\s+is\s+ki-?khobor|what\s+can\s+you\s+(do|help|tell)|about\s+ki-?khobor|what\s+are\s+you|tell\s+me\s+about\s+yourself|help\s+me|your\s+capabilities|how\s+can\s+you\s+help|who\s+founded\s+ki-?khobor|founders?\s+of\s+ki-?khobor|ki-?khobor\s+founders?|kohli\s+rudy(\s+thongru)?|mhachen\s+kithan)\b/i;
 
 const PRIVATE_INFO_PATTERN =
   /wi[-\s]?fi\s*(password|pass|code|key|credential|access)|password\s*(for|at|of|to)|hotel\s*(pass|wifi|wi[-\s]?fi|credential|room\s*key|check[- ]?in\s*code)|booking\s*(confirm|reference|code|number|pin)|room\s*(number|key|access)|check[- ]?in\s*(code|pin|password)/i;

@@ -1,3 +1,4 @@
+import { formatAboutKiKhoborAnswer } from "../data/aboutKiKhobor";
 import { parseHandbookDayFromQuery } from "./festivalHandbook";
 import { resolveFestivalRelativeDay } from "./festivalRelativeDay";
 import { GEMINI_MODEL, getGeminiClient } from "./gemini";
@@ -66,19 +67,24 @@ export function buildIdentityResponse(): AssistantResponse {
   return {
     title: "About Ki-Khobor",
     category: "About",
-    answer:
-      "I am Ki-Khobor (meaning 'What's the News / Greetings'), the AI information assistant for the Hornbill Festival 2026.\n\n" +
-      "I can assist you with:\n" +
-      `• Detailed profiles of Official Naga tribes (${OFFICIAL_NAGA_TRIBE_COUNT}) and Recognised Non-Naga indigenous tribes (${OFFICIAL_NON_NAGA_INDIGENOUS_TRIBE_COUNT})\n` +
-      "• Kisama Heritage Village and its tribal Morungs\n" +
-      "• Hornbill Festival dates, venue, and cultural events\n" +
-      "• Traditional attire, music, crafts, and festivals\n" +
-      "• Trekking, nature, and adventure destinations like Dzukou Valley\n\n" +
-      "How can I help you explore Nagaland today?",
-    source: null,
+    answer: formatAboutKiKhoborAnswer(),
+    source: "Ki-Khobor verified platform profile",
     relatedItems: [
-      { id: "what-the-hornbill-festival-is", title: "What the Hornbill Festival is", category: "festival_overview" },
-      { id: "kisama-naga-heritage-village", title: "Kisama Heritage Village", category: "kisama_heritage" },
+      {
+        id: "about-ki-khobor-platform",
+        title: "About Ki-Khobor",
+        category: "platform_about",
+      },
+      {
+        id: "what-the-hornbill-festival-is",
+        title: "What the Hornbill Festival is",
+        category: "festival_overview",
+      },
+      {
+        id: "kisama-naga-heritage-village",
+        title: "Kisama Heritage Village",
+        category: "kisama_heritage",
+      },
     ],
     dataSourceUsed: "controlled",
   };

@@ -13,7 +13,8 @@ export type KnowledgeCategory =
   | "handicrafts_handlooms"
   | "music_instruments"
   | "kisama_heritage"
-  | "morungs_overview";
+  | "morungs_overview"
+  | "platform_about";
 
 export type AdminKnowledgeRecord = {
   id: string;
@@ -59,6 +60,7 @@ export const CATEGORY_LABELS: Record<KnowledgeCategory, string> = {
   music_instruments: "Music & instruments",
   kisama_heritage: "Kisama heritage",
   morungs_overview: "Morungs overview",
+  platform_about: "Platform about",
 };
 
 export const ALL_CATEGORIES = Object.keys(

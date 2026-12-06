@@ -408,7 +408,26 @@ describe("Orchestration Layer - End-to-End OrchestrateMessage", () => {
     });
     assert.equal(response.dataSourceUsed, "controlled");
     assert.equal(response.title, "About Ki-Khobor");
-    assert.match(response.answer, /AI information assistant/);
+    assert.match(response.answer, /AI-powered information and community platform/);
+    assert.match(response.answer, /Kohli Rudy Thongru/);
+    assert.match(response.answer, /Mhachen Kithan/);
+    assert.match(response.answer, /Co-Founder, Ki-Khobor/);
+    assert.match(response.answer, /Official Information Partner of the Hornbill Festival 2026/);
+    assert.match(response.answer, /https:\/\/hornbill\.ki-khobor\.com/);
+    assert.match(response.answer, /Ask\. Know\. Do\./);
+    assert.equal(/\*/.test(response.answer), false);
+    assert.equal(/Source:/i.test(response.answer), false);
+  });
+
+  it("classifies founder questions as IDENTITY_QUERY", () => {
+    assert.equal(
+      classifyIntentDeterministically("Who founded Ki-Khobor?", null),
+      "IDENTITY_QUERY"
+    );
+    assert.equal(
+      classifyIntentDeterministically("Tell me about Kohli Rudy Thongru", null),
+      "IDENTITY_QUERY"
+    );
   });
 
   it("rejects private credential requests politely without DB access", async () => {
